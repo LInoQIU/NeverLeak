@@ -1,0 +1,120 @@
+package cn.xiaoyu.ledger;
+
+import android.content.Context;
+import android.util.AtomicFile;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
+
+final class Core {
+  static {
+    System.loadLibrary("tide");
+  }
+
+  static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+  static final byte[] EMPTY = new byte[0];
+
+  private static native byte[] call(byte[] request, byte[] body);
+
+  static JSONObject obj(Object... pairs) {
+    JSONObject j = new JSONObject();
+    try {
+      for (int i = 0; i < pairs.length; i += 2) j.put((String) pairs[i], pairs[i + 1]);
+    } catch (JSONException e) {
+      throw new IllegalArgumentException(e);
+    }
+    return j;
+  }
+
+  static void put(JSONObject j, String key, Object x) {
+    try {
+      j.put(key, x);
+    } catch (JSONException e) {
+      throw new IllegalArgumentException(e);
+    }
+  }
+
+  private static byte[] rpc(JSONObject j, byte[] payload) {
+    byte[] result = call(j.toString().getBytes(StandardCharsets.UTF_8), payload);
+    if (result == null) throw new IllegalStateException("内存不足");
+    return result;
+  }
+
+  static JSONObject ask(JSONObject j, byte[] raw) throws Exception {
+    return new JSONObject(new String(rpc(j, raw), StandardCharsets.UTF_8));
+  }
+
+  static void load(Context c) throws Exception {
+    synchronized (Vault.FILES) {
+      File main = Vault.file(c), old = Vault.legacy(c);
+      boolean create = !Vault.exists(main), migrate = create && Vault.exists(old);
+      byte[] plain = create ? (migrate ? Vault.read(old) : EMPTY) : Vault.open(Vault.read(main));
+      byte[] canonical = rpc(obj("op", "load", "fresh", create && !migrate), plain);
+      if (create) {
+        byte[] encrypted = Vault.seal(canonical);
+        if (!Arrays.equals(Vault.open(encrypted), canonical)) throw new IOException("设备加密验证失败");
+        if (migrate) Vault.snapshot(c, "upgrade", encrypted);
+        Vault.atomic(main, encrypted);
+        if (!Arrays.equals(Vault.open(Vault.read(main)), canonical))
+          throw new IOException("账本迁移未完成");
+        Vault.daily(c, encrypted);
+      }
+      // Resume cleanup if the previous process stopped after committing
+      // the encrypted file but before removing the old plaintext copy.
+      if (Vault.exists(old)) {
+        if (!migrate) Vault.snapshot(c, "upgrade", Vault.seal(Vault.read(old)));
+        new AtomicFile(old).delete();
+        if (Vault.exists(old)) throw new IOException("旧版文件清理未完成，请重试");
+      }
+    }
+    if (Vault.exists(Vault.schedule(c))) {
+      try {
+        Vault.scheduleJob(c);
+      } catch (Exception ignored) {
+        Vault.prefs(c).edit().putBoolean("autoError", true).apply();
+      }
+      new Thread(() -> Vault.auto(c, false), "IslandCatchUp").start();
+    }
+  }
+
+  static void prepareRecovery() {
+    rpc(obj("op", "load", "fresh", true), EMPTY);
+  }
+
+  static void recover(Context c, JSONObject req, byte[] raw) throws Exception {
+    synchronized (Vault.FILES) {
+      byte[] canonical = rpc(req, raw);
+      byte[] encrypted = Vault.seal(canonical);
+      if (!Arrays.equals(canonical, Vault.open(encrypted))) throw new IOException("恢复校验未通过");
+      if (Vault.exists(Vault.file(c))) {
+        File quarantine =
+            new File(c.getFilesDir(), "failed-" + System.currentTimeMillis() + ".tide");
+        Vault.atomic(quarantine, Vault.read(Vault.file(c)));
+      }
+      Vault.atomic(Vault.file(c), encrypted);
+      rpc(obj("op", "commit"), EMPTY);
+      Vault.daily(c, encrypted);
+    }
+  }
+
+  static void save(Context c, JSONObject event, byte[] body) throws Exception {
+    synchronized (Vault.FILES) {
+      put(event, "today", Vault.date("yyyy-MM-dd"));
+      put(event, "stamp", System.currentTimeMillis());
+      try {
+        byte[] canonical = rpc(event, body);
+        byte[] encrypted = Vault.seal(canonical);
+        if ("apply".equals(event.optString("op")))
+          Vault.snapshot(c, "before", Vault.read(Vault.file(c)));
+        Vault.atomic(Vault.file(c), encrypted);
+        rpc(obj("op", "commit"), EMPTY);
+        Vault.daily(c, encrypted);
+      } catch (Exception e) {
+        rpc(obj("op", "abort"), EMPTY);
+        throw e;
+      }
+    }
+  }
+}

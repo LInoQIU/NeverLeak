@@ -1,0 +1,662 @@
+package cn.xiaoyu.ledger;
+
+import static android.view.Gravity.*;
+import static android.view.ViewGroup.LayoutParams.*;
+
+import android.animation.*;
+import android.app.*;
+import android.content.*;
+import android.content.res.ColorStateList;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.util.*;
+import android.view.*;
+import android.view.inputmethod.*;
+import android.widget.*;
+import java.time.*;
+import java.util.*;
+import org.json.*;
+
+abstract class Ui extends Activity {
+  static final int W = MATCH_PARENT, H = WRAP_CONTENT;
+  static final int BG = 0xff151f29,
+      PANEL = 0xff1f2c39,
+      FIELD = 0xff2b3a49,
+      EDGE = 0xff304151,
+      TEXT = 0xfff5f9ff,
+      SUB = 0xff9caec0,
+      DIM = 0xff8a9fb3,
+      BLUE = 0xff36a9fa,
+      SKY = 0xff60baff,
+      MINT = 0xff50d8a0,
+      AMBER = 0xffffb65b,
+      RED = 0xffff767e,
+      PURPLE = 0xffb39aff,
+      INK = Color.WHITE,
+      ACTION = 0xff229bec,
+      SELECTED = 0xff204464;
+  static final int[] EXPENSE_COLORS = {
+    BLUE,
+    0xfff67b65,
+    AMBER,
+    0xffa487ff,
+    0xffef82bf,
+    0xff7292ff,
+    0xffffcf66,
+    0xffd884f5,
+    0xff76c7ff,
+    0xff95a6c2
+  };
+  static final int[] INCOME_CHART = {
+    MINT, 0xff39ad72, 0xff9beabf, 0xff36c792, 0xff71bc72, 0xffc1efad, 0xff4f9e86
+  };
+  static final String[] STYLES = {"微信", "储蓄卡", "现金", "银行", "钱包", "其他", "支付宝", "信用卡"};
+  static final String[] EXAMPLES = {
+    "微信 · 零钱", "招商银行 · 工资卡", "随身现金", "工商银行 · 储蓄", "云闪付 · 日用", "旅行备用金", "支付宝 · 余额", "中信信用卡 · 尾号 0628"
+  };
+  static final String[] SYMBOLS = {"chat", "card", "cash", "bank", "wallet", "star", "ali", "card"};
+  static final int[] TINTS = {
+    0xff38cc83, 0xff619eff, AMBER, RED, PURPLE, 0xff78c8e5, BLUE, 0xffee83ab
+  };
+  float den;
+  boolean hidden, reduce, entering;
+  Dialog sheet, picker;
+  Toast toast;
+
+  @Override
+  public void onCreate(Bundle b) {
+    super.onCreate(b);
+    den = getResources().getDisplayMetrics().density;
+    reduce = Vault.prefs(this).getBoolean("reduce", false);
+  }
+
+  int dp(float n) {
+    return Math.round(den * n);
+  }
+
+  int safeWidth, safeHeight;
+  int hingeStart, hingeEnd;
+
+  boolean dual() {
+    return widthDp() >= 660;
+  }
+
+  int paneWidth() {
+    return dual() ? Math.min(560, (widthDp() - 60) / 2) : Math.min(600, widthDp() - 32);
+  }
+
+  boolean slim() {
+    return paneWidth() < 310 || getResources().getConfiguration().fontScale > 1.2f;
+  }
+
+  boolean low() {
+    return (safeHeight > 0 ? safeHeight : getResources().getConfiguration().screenHeightDp) < 440;
+  }
+
+  int widthDp() {
+    if (safeWidth > 0) return safeWidth;
+    return getResources().getConfiguration().screenWidthDp;
+  }
+
+  boolean motion() {
+    return !reduce && ValueAnimator.areAnimatorsEnabled();
+  }
+
+  static int alpha(int c, int a) {
+    return c & 0xffffff | a << 24;
+  }
+
+  static String money(long n) {
+    return String.format(Locale.US, "%,d.%02d", Math.abs(n) / 100, Math.abs(n) % 100);
+  }
+
+  static String fixed(long n) {
+    return (n < 0 ? "-" : "") + money(n).replace(",", "");
+  }
+
+  String cash(long n) {
+    return hidden ? "••••" : (n < 0 ? "−" : "") + money(n);
+  }
+
+  String signed(long n) {
+    return hidden ? "••••" : (n > 0 ? "+" : "") + cash(n);
+  }
+
+  static String uuid() {
+    return UUID.randomUUID().toString().replace("-", "");
+  }
+
+  void note(String msg) {
+    if (toast != null) toast.cancel();
+    toast = Toast.makeText(this, msg, Toast.LENGTH_LONG);
+    toast.show();
+  }
+
+  void tap() {
+    getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+  }
+
+  GradientDrawable box(int color, float radius, int line) {
+    GradientDrawable g = new GradientDrawable();
+    g.setColor(color);
+    g.setCornerRadius(dp(radius));
+    if (line != 0) g.setStroke(Math.max(1, dp(.75f)), line);
+    return g;
+  }
+
+  GradientDrawable gradient(int top, int bottom, int radius, int edge) {
+    GradientDrawable g =
+        new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {top, bottom});
+    g.setCornerRadius(dp(radius));
+    if (edge != 0) g.setStroke(Math.max(1, dp(.75f)), edge);
+    return g;
+  }
+
+  <T extends View> T act(T v, Runnable r) {
+    if (r != null) {
+      v.setOnClickListener(x -> r.run());
+      if (v instanceof TextView || v instanceof ImageView) {
+        v.setOnTouchListener(
+            (target, e) -> {
+              if (!motion()) return false;
+              boolean down = e.getActionMasked() == MotionEvent.ACTION_DOWN;
+              if (down
+                  || e.getActionMasked() == MotionEvent.ACTION_UP
+                  || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                float scale = down ? .956f : 1;
+                target
+                    .animate()
+                    .scaleX(scale)
+                    .scaleY(scale)
+                    .setDuration(down ? 95 : 265)
+                    .setInterpolator(
+                        new android.view.animation.OvershootInterpolator(down ? 0 : 1.48f))
+                    .start();
+              }
+              return false;
+            });
+      }
+      Drawable base = v.getBackground();
+      v.setBackground(
+          new RippleDrawable(
+              ColorStateList.valueOf(0x248eccff), base, base == null ? box(-1, 14, 0) : null));
+    }
+    return v;
+  }
+
+  void pad(View v, int x, int y) {
+    v.setPadding(dp(x), dp(y), dp(x), dp(y));
+  }
+
+  LinearLayout col() {
+    LinearLayout l = new LinearLayout(this);
+    l.setOrientation(LinearLayout.VERTICAL);
+    return l;
+  }
+
+  LinearLayout row() {
+    LinearLayout l = new LinearLayout(this);
+    l.setGravity(CENTER_VERTICAL);
+    return l;
+  }
+
+  LinearLayout card() {
+    LinearLayout l = col();
+    l.setBackground(box(PANEL, 18, 0));
+    pad(l, 15, 4);
+    return l;
+  }
+
+  TextView txt(String title, float size, int color, boolean bold) {
+    TextView v = new TextView(this);
+    v.setTextColor(color);
+    v.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+    v.setText(title);
+    v.setGravity(CENTER_VERTICAL);
+    v.setIncludeFontPadding(false);
+    v.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+    if (bold && size >= 17) v.setTypeface(Typeface.DEFAULT_BOLD);
+    return v;
+  }
+
+  TextView one(String t, float size, int c, boolean b) {
+    TextView v = txt(t, size, c, b);
+    v.setMaxLines(1);
+    v.setHorizontallyScrolling(false);
+    v.setEllipsize(TextUtils.TruncateAt.END);
+    return v;
+  }
+
+  TextView number(String content, float size, int color) {
+    TextView v = one(content, size, color, true);
+    v.setLetterSpacing(-.025f);
+    v.setFontFeatureSettings("tnum");
+    v.setAutoSizeTextTypeUniformWithConfiguration(
+        10, Math.round(size), 1, TypedValue.COMPLEX_UNIT_SP);
+    return v;
+  }
+
+  ImageView icon(String name, int size, int color) {
+    ImageView v = new ImageView(this);
+    v.setImageResource(Icons.get(name));
+    v.setColorFilter(color);
+    v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    v.setMinimumWidth(dp(size));
+    v.setMinimumHeight(dp(size));
+    return v;
+  }
+
+  ImageView tile(String name, int color, int size) {
+    ImageView v = icon(name, size, Color.WHITE);
+    float[] hsv = new float[3];
+    Color.colorToHSV(color, hsv);
+    hsv[1] = Math.min(1f, hsv[1] * 1.16f + .08f);
+    hsv[2] = Math.min(.99f, hsv[2] + .055f);
+    int top = Color.HSVToColor(hsv);
+    hsv[2] *= .80f;
+    hsv[1] = Math.min(1, hsv[1] + .11f);
+    v.setBackground(gradient(top, Color.HSVToColor(hsv), (size + 1) / 2, 0));
+    pad(v, Math.round(size * .24f), Math.round(size * .24f));
+    return v;
+  }
+
+  ImageView control(String name, String desc, Runnable r) {
+    ImageView v = icon(name, 40, TEXT);
+    v.setContentDescription(desc);
+    v.setBackground(box(PANEL, 22, 0));
+    pad(v, 10, 10);
+    return act(v, r);
+  }
+
+  void add(LinearLayout l, View v, int w, int h) {
+    l.addView(v, new LinearLayout.LayoutParams(w < 0 ? w : dp(w), h < 0 ? h : dp(h)));
+  }
+
+  void full(LinearLayout l, View v) {
+    add(l, v, W, H);
+  }
+
+  void grow(LinearLayout l, View v, int h) {
+    l.addView(v, new LinearLayout.LayoutParams(0, h < 0 ? h : dp(h), 1));
+  }
+
+  void space(LinearLayout l, int size) {
+    if (size > 0) add(l, new Space(this), size, size);
+  }
+
+  void divider(LinearLayout l) {
+    View v = new View(this);
+    v.setBackgroundColor(EDGE);
+    l.addView(v, new LinearLayout.LayoutParams(W, 1));
+  }
+
+  TextView button(String t, boolean primary, Runnable r) {
+    TextView v = txt(t, primary ? 16 : 14, primary ? INK : SKY, true);
+    v.setGravity(CENTER);
+    v.setMinHeight(dp(primary ? 50 : 44));
+    pad(v, 11, 8);
+    v.setBackground(primary ? box(ACTION, 25, 0) : box(FIELD, 18, 0));
+    return act(v, r);
+  }
+
+  TextView chip(String t, boolean active, Runnable r) {
+    TextView v = one(t, 13, active ? SKY : SUB, active);
+    v.setGravity(CENTER);
+    v.setMinHeight(dp(38));
+    v.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
+    pad(v, slim() ? 5 : 10, 6);
+    v.setBackground(box(active ? SELECTED : FIELD, 20, 0));
+    return act(v, r);
+  }
+
+  LinearLayout line(String glyph, int tint, String title, String subtitle, Runnable r) {
+    LinearLayout l = row();
+    pad(l, 0, 10);
+    l.setMinimumHeight(dp(62));
+    add(l, tile(glyph, tint, 38), 38, 38);
+    space(l, 12);
+    LinearLayout t = col();
+    full(t, txt(title, 15, TEXT, true));
+    if (!subtitle.isEmpty()) {
+      space(t, 4);
+      full(t, txt(subtitle, 12, SUB, false));
+    }
+    grow(l, t, H);
+    if (r != null) {
+      space(l, 8);
+      add(l, icon("right", 16, DIM), 16, 16);
+    }
+    return act(l, r);
+  }
+
+  void label(LinearLayout l, String s) {
+    space(l, 15);
+    full(l, txt(s, 13, SUB, true));
+    space(l, 7);
+  }
+
+  void hint(LinearLayout l, String s) {
+    space(l, 8);
+    TextView v = txt(s, 13, SUB, false);
+    v.setLineSpacing(dp(2), 1.08f);
+    full(l, v);
+  }
+
+  EditText edit(String hint, String value, int length) {
+    EditText e = new EditText(this);
+    e.setSingleLine(true);
+    e.setHint(hint);
+    e.setHintTextColor(DIM);
+    e.setTextColor(TEXT);
+    e.setFilters(new InputFilter[] {new InputFilter.LengthFilter(length)});
+    e.setTextSize(16);
+    e.setText(value);
+    e.setSelection(e.length());
+    e.setBackground(box(FIELD, 13, 0));
+    pad(e, 13, 12);
+    e.setMinHeight(dp(49));
+    e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+    e.setSaveEnabled(false);
+    return e;
+  }
+
+  EditText amount(String value, boolean signed) {
+    // Ask for a numerical keyboard without allowing DigitsKeyListener to
+    // silently strip a sign, decimal separator or pasted text before validation.
+    EditText e = edit("0.00", value, 64);
+    e.setFilters(new InputFilter[0]);
+    e.setRawInputType(
+        InputType.TYPE_CLASS_NUMBER
+            | InputType.TYPE_NUMBER_FLAG_DECIMAL
+            | (signed ? InputType.TYPE_NUMBER_FLAG_SIGNED : 0));
+    e.setTextSize(26);
+    e.setTypeface(Typeface.DEFAULT_BOLD);
+    e.setTextColor(SKY);
+    e.setContentDescription("金额");
+    return e;
+  }
+
+  String amountText(EditText field) {
+    String text = field.getText().toString().trim().replace('−', '-');
+    // Only strip grouping in an unambiguous display-formatted value.
+    // Otherwise the Rust validator sees the entire original input.
+    if (text.length() <= 18 && text.matches("-?[0-9]{1,3}(,[0-9]{3}){1,3}[.][0-9]{2}"))
+      return text.replace(",", "");
+    return text;
+  }
+
+  void focus(EditText e) {
+    e.postDelayed(
+        () -> {
+          if (e.isAttachedToWindow()) {
+            e.requestFocus();
+            e.setSelection(e.length());
+            getSystemService(InputMethodManager.class)
+                .showSoftInput(e, InputMethodManager.SHOW_IMPLICIT);
+          }
+        },
+        180);
+  }
+
+  void date(TextView target) {
+    LocalDate day = LocalDate.parse(target.getText());
+    DatePickerDialog p =
+        new DatePickerDialog(
+            this,
+            (a, y, m, d) -> target.setText(LocalDate.of(y, m + 1, d).toString()),
+            day.getYear(),
+            day.getMonthValue() - 1,
+            day.getDayOfMonth());
+    p.getDatePicker().setMaxDate(System.currentTimeMillis());
+    secure(p.getWindow());
+    p.show();
+  }
+
+  TextView dayButton(String day) {
+    TextView v = button(day, false, null);
+    v.setGravity(CENTER);
+    return act(v, () -> date(v));
+  }
+
+  boolean isLocked() {
+    return Vault.prefs(this).getBoolean("lock", false);
+  }
+
+  void secure(Window w) {
+    if (w != null && isLocked()) w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  }
+
+  void closePicker() {
+    if (picker != null) {
+      picker.dismiss();
+      picker = null;
+    }
+  }
+
+  void dismiss() {
+    closePicker();
+    if (sheet != null) {
+      sheet.dismiss();
+      sheet = null;
+    }
+  }
+
+  // The footer stays reachable with the IME visible. Only the form body scrolls.
+  Dialog panel(String title, LinearLayout body, String positive, Runnable submit) {
+    return showPanel(title, body, null, positive, submit, false);
+  }
+
+  // Secondary panels own a separate window so an open editor keeps its input and focus.
+  Dialog showPanel(
+      String title, View body, View search, String positive, Runnable submit, boolean secondary) {
+    if (secondary) closePicker();
+    else dismiss();
+    Dialog d = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+    if (secondary) picker = d;
+    else sheet = d;
+    LinearLayout frame = col();
+    frame.setBackground(box(PANEL, 22, 0));
+    pad(frame, 14, 10);
+    LinearLayout head = col();
+    head.setGravity(CENTER_HORIZONTAL);
+    View grip = new View(this);
+    grip.setBackground(box(0xff526679, 3, 0));
+    add(head, grip, 36, 4);
+    space(head, 5);
+    LinearLayout titleRow = row();
+    titleRow.setPadding(dp(5), 0, 0, 0);
+    grow(titleRow, one(title, 18, TEXT, true), 46);
+    ImageView close = control("close", "关闭", d::dismiss);
+    close.setBackground(box(FIELD, 20, 0));
+    pad(close, 8, 8);
+    add(titleRow, close, 34, 34);
+    full(head, titleRow);
+    full(frame, head);
+    float[] origin = new float[1];
+    head.setOnTouchListener(
+        (view, event) -> {
+          switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+              frame.animate().cancel();
+              frame.setAlpha(1f);
+              origin[0] = event.getRawY() - frame.getTranslationY();
+              break;
+            case MotionEvent.ACTION_MOVE:
+              frame.setTranslationY(Math.max(0, event.getRawY() - origin[0]));
+              break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+              if (event.getActionMasked() == MotionEvent.ACTION_UP
+                  && frame.getTranslationY() > dp(60)) d.cancel();
+              else if (motion()) frame.animate().translationY(0).setDuration(190).start();
+              else frame.setTranslationY(0);
+              break;
+          }
+          return true;
+        });
+    if (search != null) {
+      full(frame, search);
+      space(frame, 5);
+    }
+    space(frame, 4);
+    if (body instanceof ListView) {
+      frame.addView(body, new LinearLayout.LayoutParams(W, H, 1));
+    } else {
+      ScrollView scroll = new ScrollView(this);
+      scroll.setVerticalScrollBarEnabled(false);
+      scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+      scroll.addView(body, new FrameLayout.LayoutParams(W, H));
+      frame.addView(scroll, new LinearLayout.LayoutParams(W, H, 1));
+    }
+    if (positive != null) {
+      space(frame, 10);
+      full(frame, button(positive, true, submit));
+      space(frame, 4);
+    }
+    d.setCanceledOnTouchOutside(true);
+    d.setContentView(frame);
+    Window w = d.getWindow();
+    secure(w);
+    w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+    w.setDimAmount(secondary && sheet != null ? .32f : .48f);
+    w.setWindowAnimations(motion() ? R.style.SheetMotion : 0);
+    w.setSoftInputMode(
+        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+
+    d.setOnDismissListener(
+        x -> {
+          if (sheet == d) sheet = null;
+          if (picker == d) picker = null;
+        });
+    d.show();
+    sizeSheet();
+    if (motion()) {
+      frame.setTranslationY(dp(dual() ? 14 : 78));
+      frame.setAlpha(.38f);
+      frame
+          .animate()
+          .translationY(0)
+          .alpha(1)
+          .setInterpolator(new android.view.animation.PathInterpolator(.18f, .87f, .23f, 1f))
+          .setDuration(290)
+          .start();
+    }
+    return d;
+  }
+
+  void sizeSheet() {
+    if (sheet != null) sizeSheet(sheet);
+    if (picker != null) sizeSheet(picker);
+  }
+
+  void sizeSheet(Dialog dialog) {
+    Window w = dialog.getWindow();
+    boolean center = widthDp() >= 600;
+    WindowManager.LayoutParams p = w.getAttributes();
+    p.gravity = center ? CENTER : BOTTOM | CENTER_HORIZONTAL;
+    p.y = center ? 0 : dp(6);
+    p.width = dp(Math.max(1, Math.min(center ? 506 : 540, widthDp() - (center ? 52 : 10))));
+    p.x = 0;
+    if (dual() && hingeEnd > 0) {
+      p.width = Math.min(p.width, hingeStart - dp(20));
+      p.x = (hingeStart - dp(widthDp())) / 2;
+    }
+    p.height = H;
+    w.setAttributes(p);
+  }
+
+  void confirm(String title, String detail, String yes, Runnable action) {
+    LinearLayout content = col();
+    TextView desc = txt(detail, 15, SUB, false);
+    desc.setLineSpacing(dp(3), 1);
+    pad(desc, 6, 8);
+    full(content, desc);
+    space(content, 10);
+    LinearLayout buttons = row();
+    grow(buttons, button("取消", false, this::closePicker), 48);
+    space(buttons, 10);
+    TextView ok =
+        button(
+            yes,
+            true,
+            () -> {
+              closePicker();
+              action.run();
+            });
+    if (yes.contains("删除") || yes.contains("清空")) ok.setBackground(box(0xffce4653, 24, 0));
+    grow(buttons, ok, 48);
+    full(content, buttons);
+    showPanel(title, content, null, null, null, true);
+  }
+
+  LinearLayout option(
+      String glyph, int tint, String title, String subtitle, String value, boolean selected) {
+    LinearLayout line = row();
+    line.setMinimumHeight(dp(subtitle.isEmpty() ? 56 : 68));
+    pad(line, 9, 8);
+    if (selected) line.setBackground(box(SELECTED, 16, 0));
+    line.setSelected(selected);
+    int size = subtitle.isEmpty() ? 34 : 42;
+    add(line, tile(glyph, tint, size), size, size);
+    space(line, 11);
+    LinearLayout text = col();
+    full(text, one(title, 16, TEXT, true));
+    if (!subtitle.isEmpty()) {
+      space(text, 4);
+      full(text, one(subtitle, 13, selected ? 0xffa7d9ff : SUB, false));
+    }
+    grow(line, text, H);
+    if (value != null) {
+      space(line, 5);
+      TextView balance = number(value, 15, TEXT);
+      balance.setGravity(END | CENTER_VERTICAL);
+      int len = Math.min(147, Math.max(68, value.length() * 9));
+      add(line, balance, Math.min(len, Math.max(64, (widthDp() - 65) / 3)), 30);
+    }
+    space(line, 8);
+    ImageView check = icon("check", 21, Color.WHITE);
+    check.setBackground(box(ACTION, 12, 0));
+    pad(check, 3, 3);
+    check.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+    if (selected) check.setContentDescription("已选中");
+    add(line, check, 21, 21);
+    return line;
+  }
+
+  void choose(
+      String caption, String[] choices, int current, java.util.function.IntConsumer result) {
+    LinearLayout list = col();
+    String[] glyphs = {"list", "expense", "income", "转账"};
+    int[] colors = {BLUE, AMBER, MINT, PURPLE};
+    for (int i = 0; i < choices.length; i++) {
+      int k = i;
+      full(
+          list,
+          act(
+              option(glyphs[i], colors[i], choices[i], "", null, i == current),
+              () -> {
+                tap();
+                closePicker();
+                result.accept(k);
+              }));
+    }
+    showPanel(caption, list, null, null, null, true);
+  }
+
+  void columns(
+      LinearLayout out, int n, int count, java.util.function.IntFunction<View> f, int height) {
+    if (widthDp() < 310 || getResources().getConfiguration().fontScale > 1.35f) n = Math.min(n, 3);
+    for (int i = 0; i < count; i += n) {
+      LinearLayout l = row();
+      for (int j = 0; j < n; j++) {
+        if (j > 0) space(l, 6);
+        grow(l, i + j < count ? f.apply(i + j) : new Space(this), height);
+      }
+      full(out, l);
+      if (i + n < count) space(out, 7);
+    }
+  }
+}

@@ -1,0 +1,16 @@
+<resources>
+  <style name="Theme" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:fontFamily">sans</item>
+    <item name="android:windowBackground">#151F29</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:statusBarColor">#151F29</item>
+    <item name="android:navigationBarColor">#151F29</item>
+    <item name="android:colorAccent">#42ACF7</item>
+    <item name="android:colorControlActivated">#42ACF7</item>
+    <item name="android:windowActionModeOverlay">true</item>
+  </style>
+  <style name="SheetMotion">
+    <item name="android:windowEnterAnimation">@null</item>
+    <item name="android:windowExitAnimation">@anim/sheet_exit</item>
+  </style>
+</resources>
