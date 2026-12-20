@@ -37,18 +37,22 @@ abstract class Ui extends Activity {
       INK = Color.WHITE,
       ACTION = 0xff229bec,
       SELECTED = 0xff204464;
-  static final int[] EXPENSE_COLORS = {
-    BLUE,
-    0xfff67b65,
-    AMBER,
-    0xffa487ff,
-    0xffef82bf,
-    0xff7292ff,
-    0xffffcf66,
-    0xffd884f5,
-    0xff76c7ff,
-    0xff95a6c2
-  };
+  // Color belongs to the category, never its position in a filtered list.
+  static int expenseColor(String parent) {
+    switch (parent) {
+      case "餐饮": return 0xffff8425;
+      case "交通": return 0xff3978ff;
+      case "购物": return 0xfff456b2;
+      case "居家": return 0xffac7855;
+      case "娱乐": return 0xff9959f4;
+      case "健康": return 0xfff34241;
+      case "学习": return 0xffffcd28;
+      case "人情": return 0xffae2959;
+      case "旅行": return 0xff36caff;
+      default: return 0xff8796a9;
+    }
+  }
+
   static final int[] INCOME_CHART = {
     MINT, 0xff39ad72, 0xff9beabf, 0xff36c792, 0xff71bc72, 0xffc1efad, 0xff4f9e86
   };
@@ -412,12 +416,6 @@ abstract class Ui extends Activity {
     p.getDatePicker().setMaxDate(System.currentTimeMillis());
     secure(p.getWindow());
     p.show();
-  }
-
-  TextView dayButton(String day) {
-    TextView v = button(day, false, null);
-    v.setGravity(CENTER);
-    return act(v, () -> date(v));
   }
 
   boolean isLocked() {

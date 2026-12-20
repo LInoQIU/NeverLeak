@@ -360,8 +360,8 @@ impl Book {
                     )?;
                     ok(
                         match r.kind.as_str() {
-                            "out" => r.b.is_empty() && OUT.contains(&r.cat.as_str()),
-                            "in" => r.b.is_empty() && IN.contains(&r.cat.as_str()),
+                            "out" => r.b.is_empty() && search::valid("out",&r.cat),
+                            "in" => r.b.is_empty() && search::valid("in",&r.cat),
                             "move" => !r.b.is_empty() && r.a != r.b && r.cat == "转账",
                             _ => false,
                         },
@@ -469,6 +469,8 @@ impl Book {
 }
 mod sync;
 mod view;
+mod search;
+mod picker;
 
 #[derive(Default)]
 struct Engine {
@@ -504,7 +506,23 @@ impl Engine {
         }
         let book = self.live.as_ref().ok_or("请重新打开账本")?;
         let next = match op {
+            "pickCategory" => return bytes(&picker::choices(q)),
             "view" => return bytes(&book.view(q)?),
+            "batchPreview" | "batchDelete" => {
+                let mut keys = Vec::new();
+                let report = book.filtered_view(q, Some(&mut keys))?;
+                if op == "batchPreview" {
+                    return bytes(&report);
+                }
+                ok(report["proof"] == q["proof"], "选中流水已变化，请重新核对")?;
+                let mut out = book.clone();
+                for key in keys {
+                    let n = out.entries.get_mut(&key).ok_or("未找到选中流水")?;
+                    *n = Node::new(&key, None, n.order, n.lineage())?;
+                }
+                out.validate(false)?;
+                out
+            }
             "check" => {
                 Book::decode(body)?;
                 return Ok(Vec::new());

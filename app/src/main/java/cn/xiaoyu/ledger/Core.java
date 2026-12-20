@@ -106,6 +106,8 @@ final class Core {
       try {
         byte[] canonical = rpc(event, body);
         byte[] encrypted = Vault.seal(canonical);
+        if ("batchDelete".equals(event.optString("op")))
+          Vault.snapshot(c, "batch", Vault.read(Vault.file(c)));
         if ("apply".equals(event.optString("op")))
           Vault.snapshot(c, "before", Vault.read(Vault.file(c)));
         Vault.atomic(Vault.file(c), encrypted);

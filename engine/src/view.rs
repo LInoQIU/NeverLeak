@@ -15,22 +15,17 @@ impl Row {
 }
 impl Book {
     pub(super) fn view(&self, q: &V) -> Res<V> {
+        self.filtered_view(q, None)
+    }
+    // Selection and display share the exact same predicate, before pagination.
+    pub(super) fn filtered_view(&self, q: &V, selection: Option<&mut Vec<String>>) -> Res<V> {
         let month = s(q, "month");
         ok(month_ok(month), "月份无效")?;
         let id = s(q, "filter");
         let ty = s(q, "kind");
         let cat = s(q, "category");
-        let w = s(q, "q").trim().to_lowercase();
-        // The UI formats numbers with comma groups and a typographic minus.
-        // Keep unmodified text for category, account, date and note matches.
-        let (direction, digits) = match w.chars().next() {
-            Some(ch @ ('−' | '-')) => (-1, &w[ch.len_utf8()..]),
-            Some('+') => (1, &w[1..]),
-            _ => (0, w.as_str())
-        };
-        let normalized = digits.replace(',', "");
-        let search_value = !self.hidden && !normalized.is_empty()
-            && normalized.bytes().all(|x| x.is_ascii_digit()||x==b'.');
+        let search = search::Query::new(s(q,"q"), q["literal"]==true, self.hidden);
+        let mut related = 0usize;
         let all = q["all"] == true;
         let offset = q["offset"].as_u64().unwrap_or(0).min(250000) as usize;
         let limit = q["limit"].as_u64().unwrap_or(50).min(100) as usize;
@@ -79,7 +74,7 @@ impl Book {
                     inc += v
                 }
                 if (q["metric"] == "in" && sign > 0) || (q["metric"] != "in" && sign < 0) {
-                    *categories.entry(&r.cat).or_default() += v;
+                    *categories.entry(search::parent(&r.cat)).or_default() += v;
                 }
             }
             let ago = current - num(m);
@@ -89,50 +84,65 @@ impl Book {
             if (!all && m != month)
                 || !r.involves(id)
                 || !ty.is_empty() && ty != r.kind
-                || !cat.is_empty() && cat != r.cat
+                || !cat.is_empty() && cat != r.cat && cat != search::parent(&r.cat)
             {
                 continue;
             }
-            if !w.is_empty()
-                && ![&r.cat, &r.note, &r.day]
-                    .iter()
-                    .any(|x| x.to_lowercase().contains(&w))
-                && ![&r.a, &r.b].iter().any(|x| {
-                    self.lookup(x)
-                        .is_some_and(|a| a.name.to_lowercase().contains(&w))
-                })
-                && !(search_value && (direction == 0 || r.net(id).signum()==direction)
-                    && money(v).contains(&normalized))
-            {
-                continue;
-            }
+            let Some(inferred)=search.hit(self,r,id) else {continue};
+            related+=usize::from(inferred);
             net += r.net(id);
             if sign < 0 {
                 expense += v
             } else if sign > 0 {
                 income += v
             }
-            chosen.push((key, n, r))
+            chosen.push((key, n, r, inferred))
+        }
+        if let Some(keys) = selection {
+            let ids = q["ids"].as_array().ok_or("未选择流水")?;
+            let mut marks = Set::new();
+            for v in ids {
+                let id = v.as_str().ok_or("无效流水编号")?;
+                ok(id_ok(id) && marks.insert(id), "流水编号异常")?;
+            }
+            let inverse = q["inverse"].as_bool().ok_or("请选择流水")?;
+            let mut moves = 0;
+            let mut digest = Sha256::new();
+            // Different searches can intentionally resolve to identical record IDs.
+            digest.update(bytes(&(month, id, ty, cat, all, s(q,"q"), q["literal"]==true, inverse))?);
+            let mut associated=0;
+            for (id, node, row, inferred) in chosen {
+                if marks.remove(id) != inverse {
+                    associated+=usize::from(inferred);
+                    keys.push(format!("r/{id}"));
+                    moves += usize::from(row.kind == "move");
+                    digest.update(node.rev.as_bytes());
+                }
+            }
+            ok(marks.is_empty() && !keys.is_empty() && q["count"].as_u64() == Some(keys.len() as u64),
+               "流水或筛选范围已变化，请重新选择")?;
+            return Ok(json!({"related":associated,"moves":moves, "proof":format!("{:x}",digest.finalize())}));
         }
         // The overview needs only a few of the most recent rows. Partition
         // before sorting so a large history is not fully sorted for every tab.
         let matches = chosen.len();
         let end = (offset + limit).min(matches);
         if end < matches {
-            chosen.select_nth_unstable_by(end, |(k, a, x), (h, b, y)| {
+            chosen.select_nth_unstable_by(end, |(k, a, x, _), (h, b, y, _)| {
                 (&y.day, b.order, h).cmp(&(&x.day, a.order, k))
             });
             chosen.truncate(end);
         }
-        chosen.sort_unstable_by(|(k, a, x), (h, b, y)| {
+        chosen.sort_unstable_by(|(k, a, x, _), (h, b, y, _)| {
             (&y.day, b.order, h).cmp(&(&x.day, a.order, k))
         });
         let rows: Vec<V> = chosen
             .iter()
             .skip(offset)
             .take(limit)
-            .map(|(id_, _, r)| {
+            .map(|(id_, _, r, inferred)| {
                 let mut x = json!(r);
+                x["related"]=json!(inferred);
                 x["id"] = json!(id_);
                 x["net"] = json!(r.net(id));
                 x
@@ -166,7 +176,7 @@ impl Book {
             json!({"hidden":self.hidden,"total":balance.values().sum::<i64>(),"accounts":accounts,
    "budget":budget,"exp":exp,"inc":inc,"surplus":inc-exp,"categories":breakdown,"history":history,
    "curve":curve,"opening":start,"rows":rows,"matches":matches,"net":net,"income":income,"expense":expense,
-   "rowCount":self.rows().count(),"outCats":OUT,"inCats":IN}),
+   "rowCount":self.rows().count(),"related":related,"catalog":search::catalog(),"outCats":OUT,"inCats":IN}),
         )
     }
 }

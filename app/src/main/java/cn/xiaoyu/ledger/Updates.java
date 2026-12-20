@@ -147,7 +147,7 @@ final class Updates {
         render();
         if (failure == null && !available().isEmpty() && a.foreground && !a.locked
             && (status == null || !status.isShown()))
-          a.note("发现 NeverLeak " + result + "，可在设置中查看更新");
+          a.note("发现 NeverLeak " + result + "，请前往「账户 → 安全与偏好」查看");
       });
     }, "NeverLeak-Releases").start();
   }

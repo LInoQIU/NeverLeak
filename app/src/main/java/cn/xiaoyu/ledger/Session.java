@@ -23,13 +23,14 @@ abstract class Session extends Ui {
   YearMonth month = YearMonth.now();
   LocalDate day = LocalDate.now();
   String filter = "", kind = "", category = "", query = "", metric = "out";
-  boolean all, loaded, saving, foreground, locked, authenticating, started;
+  boolean literal, all, loaded, saving, foreground, locked, authenticating, started;
   JSONObject data;
   JSONArray accounts;
   final HashMap<String, JSONObject> byId = new HashMap<>();
   FrameLayout root, app;
   ProgressBar progress;
   private int generation;
+  JSONObject displayedRequest;
   private Dialog shield;
   private CancellationSignal auth;
   private Runnable credentialResult;
@@ -413,6 +414,7 @@ abstract class Session extends Ui {
         filter,
         "q",
         query,
+        "literal", literal,
         "all",
         all,
         "kind",
@@ -439,6 +441,7 @@ abstract class Session extends Ui {
                     onceVisible(
                         () -> {
                           if (ticket != generation) return;
+                          displayedRequest = request;
                           data = response;
                           accounts = data.optJSONArray("accounts");
                           hidden = data.optBoolean("hidden");
@@ -457,6 +460,7 @@ abstract class Session extends Ui {
 
   void reset() {
     query = kind = category = filter = "";
+    literal = false;
     offset = 0;
     all = false;
   }

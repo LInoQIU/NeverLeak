@@ -40,10 +40,6 @@ final class Tools {
     a.divider(panel);
     a.full(panel, a.line("lock", MINT, "本机加密", "已开启 · 密钥由 Android Keystore 管理", null));
     a.divider(panel);
-    a.full(panel, a.line("sync", PURPLE, "跨设备同步", "手动交换文件，保留两边的改动", this::syncMenu));
-    a.divider(panel);
-    a.full(panel, a.line("folder", AMBER, "备份与迁移", status(), this::backupMenu));
-    a.divider(panel);
     a.full(
         panel,
         a.line(
@@ -61,7 +57,7 @@ final class Tools {
     a.full(panel, a.line("load", BLUE, "检查更新", updates.summary(), updates::show));
     a.divider(panel);
     a.full(panel, a.line("info", SUB, "使用说明", "NeverLeak  " + updates.current, this::help));
-    a.panel("设置", panel, null, null);
+    a.panel("安全与偏好", panel, null, null);
   }
 
   String status() {
@@ -76,10 +72,12 @@ final class Tools {
   void help() {
     LinearLayout panel = a.col();
     guide(panel, "余额如何计算", "以人民币记账。每个账户从开始日第一笔账之前的余额算起。信用卡欠款可填负数，还款记为转入信用卡。所有账户的当前余额包含负数。");
+    guide(panel, "选择分类", "记一笔时点大类，再选细分。只记大类可选「不细分」。下方只显示结果，换分类请再点图标。「搜索分类」可用别名、拼音和首字母，例如购车、maifang、gfsf。");
+    guide(panel, "查找流水", "右上角切换月份或全部日期。账户和分类可组合筛选。「关联」包括同义词和部分未细分的旧账。精确统计请用「类型与分类」选定细分项。");
     guide(panel, "选择日期", "总览切换月份只影响收支、预算和流水。记账时请核对日期。统计页可滑动查看当月每日余额。");
-    guide(panel, "修正账目", "点已有流水可修改、复制或删除。点账户可编辑起始日与余额。转账同时更新两个账户，收支统计不重复计入。");
+    guide(panel, "修正账目", "点已有流水可修改、复制或删除。长按流水可多选，全选涵盖筛选结果的全部页面。点账户可编辑起始日与余额。转账同时更新两个账户，收支统计不重复计入。");
     guide(panel, "本地与隐私", "仅检查更新时连接 GitHub，不上传账本。自动检查默认关闭。眼睛按钮隐藏概览和账户选择器的金额，编辑与同步核对仍会显示金额。应用锁开启后切到后台即锁定。");
-    guide(panel, "保留数据", "卸载或清除数据会丢失本机账本和快照。请把加密文件另存到安全位置，保管好密码。单个解密账本最大 48 MiB。");
+    guide(panel, "保留数据", "卸载或清除数据会丢失本机账本和快照。使用新增细分前请将同步设备都升级到 1.1.0 或更高版本。请把加密文件另存到安全位置，保管好密码。单个解密账本最大 48 MiB。");
     a.space(panel, 16);
     a.full(
         panel,
@@ -130,7 +128,7 @@ final class Tools {
     a.divider(l);
     a.full(l, a.line("load", AMBER, "换机或完整恢复", "替换本机账本 · 兼容旧版 JSON", () -> pick(true)));
     a.divider(l);
-    a.full(l, a.line("clock", PURPLE, "本机快照", "最近 7 个记账日及导入前的副本", this::snapshots));
+    a.full(l, a.line("clock", PURPLE, "本机快照", "记账日、批量删除和导入前的副本", this::snapshots));
     a.divider(l);
     boolean enabled = Vault.exists(Vault.schedule(c));
     a.full(l, a.line("folder", MINT, enabled ? "更换备份目录" : "开启定期文件备份", status(), this::folder));
@@ -186,6 +184,7 @@ final class Tools {
       String title =
           f.getName().startsWith("day")
               ? "记账日快照"
+              : f.getName().startsWith("batch") ? "批量删除前账本"
               : f.getName().startsWith("upgrade") ? "升级前账本" : "导入前账本";
       a.full(
           l,

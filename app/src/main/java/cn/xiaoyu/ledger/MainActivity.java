@@ -65,6 +65,12 @@ public final class MainActivity extends Forms {
     act(addEntry, () -> go(4));
     addEntry.setVisibility(View.GONE);
     app.addView(addEntry, new FrameLayout.LayoutParams(dp(50), dp(50), BOTTOM | RIGHT));
+    batchBar = row();
+    batchBar.setBackground(box(PANEL, 99, EDGE));
+    batchBar.setElevation(dp(5));
+    batchBar.setBaselineAligned(false);
+    batchBar.setVisibility(View.GONE);
+    app.addView(batchBar, new FrameLayout.LayoutParams(W, dp(56)));
     hinge = new Hinge(this);
     app.addOnLayoutChangeListener(
         (v, l, t, r, b, ol, ot, or, ob) -> {
@@ -161,6 +167,13 @@ public final class MainActivity extends Forms {
     fab.bottomMargin = bar.bottomMargin + (bar.height - fab.height) / 2;
     scroll.setPadding(0, 0, 0, bar.height + bar.bottomMargin + dp(4));
     scroll.setLayoutParams(sheetSize);
+    FrameLayout.LayoutParams actions = new FrameLayout.LayoutParams(width, bar.height, BOTTOM | LEFT);
+    actions.leftMargin = bar.leftMargin;
+    actions.bottomMargin = bar.bottomMargin;
+    // Equal insets on every side keep the endcaps concentric, including in landscape.
+    int inset = low() ? 4 : 7;
+    pad(batchBar, inset, inset);
+    batchBar.setLayoutParams(actions);
     dock.setLayoutParams(bar);
     addEntry.setLayoutParams(fab);
     sizeSheet();
@@ -232,17 +245,12 @@ public final class MainActivity extends Forms {
       dock.select(page);
       return;
     }
+    if (selecting) return;
     if (target == 4) {
       transaction(null, "", false);
       return;
     }
-    if (target == page
-        && !(page == 1
-            && (!filter.isEmpty()
-                || !query.isEmpty()
-                || !kind.isEmpty()
-                || all
-                || !category.isEmpty()))) {
+    if (target == page) {
       scroll.smoothScrollTo(0, 0);
       return;
     }
@@ -270,8 +278,12 @@ public final class MainActivity extends Forms {
     }
     previous = page;
     entering = animate && motion();
-    dock.setVisibility(View.VISIBLE);
-    addEntry.setVisibility(View.VISIBLE);
+    if (selecting && (page != 1 || !scope.equals(scopeText()))) clearBatch();
+    dock.setVisibility(selecting ? View.GONE : View.VISIBLE);
+    addEntry.setVisibility(selecting ? View.GONE : View.VISIBLE);
+    batchBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+    markers.clear();
+    if (selecting) buildBatchBar();
     if (dock.selected != page) dock.select(page);
     content = body;
     left = right = null;
@@ -327,6 +339,13 @@ public final class MainActivity extends Forms {
   }
 
   void header() {
+    if (selecting) {
+      LinearLayout top = row();
+      grow(top, one("选择流水", 21, TEXT, true), 46);
+      add(top, chip("取消", false, this::endBatch), 70, 40);
+      full(content, top);
+      return;
+    }
     LinearLayout h = row();
     if (page == 0) {
       ImageView logo = new ImageView(this);
@@ -347,13 +366,13 @@ public final class MainActivity extends Forms {
         add(date, icon("calendar", 15, SKY), 15, 15);
         space(date, 6);
       }
-      add(date, number(all ? "全部日期" : month.toString().replace('-', '.'), 13, TEXT), 52, 24);
+      String period = all ? "全部日期" : month.toString().replace('-', '.');
+      date.setContentDescription("选择日期范围，当前" + period);
+      add(date, number(period, 13, TEXT), 60, 24);
       space(date, 4);
       add(date, icon("down", 13, SUB), 13, 13);
-      add(h, act(date, this::monthPicker), H, 38);
+      add(h, act(date, this::monthPicker), H, 42);
     }
-    space(h, 8);
-    add(h, control("gear", "设置与备份", tools::settings), 40, 40);
     full(content, h);
     space(content, 9);
   }
@@ -465,6 +484,13 @@ public final class MainActivity extends Forms {
     full(host, values);
   }
 
+  LinearLayout welcomeAction(String glyph, int color, String title, String subtitle, Runnable action) {
+    LinearLayout item = line(glyph, color, title, subtitle, action);
+    item.setMinimumHeight(dp(54));
+    pad(item, 0, 7);
+    return item;
+  }
+
   void home() {
     hero();
     space(content, 13);
@@ -527,9 +553,11 @@ public final class MainActivity extends Forms {
     if (accounts.length() == 0) {
       section("开始记账", null, null);
       LinearLayout c = card();
-      full(c, line("sync", MINT, "从旧手机迁移", "导入加密账本或旧版备份", () -> tools.pick(true)));
+      full(c, welcomeAction("scan", PURPLE, "扫码快速同步", "扫描另一台手机上的加密同步码", codes::request));
       divider(c);
-      full(c, line("clock", BLUE, "补记以前的账", "按开始日的余额建立账户", () -> account(null)));
+      full(c, welcomeAction("sync", MINT, "从旧手机迁移", "导入加密账本或旧版备份", () -> tools.pick(true)));
+      divider(c);
+      full(c, welcomeAction("clock", BLUE, "补记以前的账", "按开始日的余额建立账户", () -> account(null)));
       full(content, c);
     } else {
       section("最近流水", "全部流水", () -> go(1));
@@ -594,9 +622,19 @@ public final class MainActivity extends Forms {
           from = name(r.optString("a")),
           other = r.optString("b");
       String title = note.isEmpty() ? category : note;
+      boolean related = r.optBoolean("related");
       LinearLayout l = row();
       pad(l, 0, 9);
-      add(l, tile(category, colorFor(r.optString("kind"), category), 47), 47, 47);
+      String rid = r.optString("id");
+      if (selecting && !compact) {
+        ImageView mark = icon("check", 23, Color.WHITE);
+        pad(mark, 4, 4);
+        markers.put(rid, mark);
+        add(l, mark, 23, 23);
+        space(l, 8);
+      }
+      int iconSize = selecting ? 34 : 47;
+      add(l, tile(parentCat(category), colorFor(r.optString("kind"), category), iconSize), iconSize, iconSize);
       space(l, 11);
       LinearLayout text = col();
       full(text, one(title, 16, TEXT, true));
@@ -604,12 +642,12 @@ public final class MainActivity extends Forms {
       full(
           text,
           one(
-              (compact ? dateText(d) + " · " : "")
+              (related ? "关联 · " : "") + (compact ? dateText(d) + " · " : "")
                   + (!note.isEmpty() ? category + " · " : "")
                   + from
                   + (other.isEmpty() ? "" : " → " + name(other)),
               13,
-              SUB,
+              related ? SKY : SUB,
               false));
       grow(l, text, H);
       space(l, 5);
@@ -623,114 +661,280 @@ public final class MainActivity extends Forms {
       amount.setLetterSpacing(-.02f);
       amount.setGravity(END | CENTER_VERTICAL);
       if (amount.getText().length() > 10 || getResources().getConfiguration().fontScale > 1.25f) {
-        amount = number(amount.getText().toString(), 15, net > 0 ? MINT : TEXT);
+        amount = number(amount.getText().toString(), 15, net == 0 ? PURPLE : net > 0 ? MINT : TEXT);
         amount.setGravity(END | CENTER_VERTICAL);
         add(l, amount, slim() ? 111 : 142, 32);
       } else add(l, amount, H, 32);
-      full(card, act(l, () -> transaction(r, "", false)));
+      act(l, () -> {
+        if (selecting) toggleBatch(rid);
+        else transaction(r, "", false);
+      });
+      if (!compact && !selecting) l.setOnLongClickListener(v -> {
+        beginBatch(rid);
+        return true;
+      });
+      full(card, l);
     }
   }
 
-  void history() {
+  // Explicit IDs normally; after Select All, store only exceptions across pages.
+  boolean selecting, inverse;
+  String scope = "";
+  final Set<String> marks = new HashSet<>();
+  final Map<String, ImageView> markers = new HashMap<>();
+  LinearLayout batchBar;
+  TextView selectAll, deleteBatch;
+
+  String scopeText() {
+    return new JSONArray(Arrays.asList(filter, kind, category, query, literal, all, month.toString())).toString();
+  }
+
+  String batchScope() {
+    return (filter.isEmpty() ? "全部账户" : name(filter)) + " · " + (all ? "全部日期" : monthText())
+        + (kind.isEmpty() ? "" : " · " + TITLES[Arrays.asList(TYPES).indexOf(kind)])
+        + (category.isEmpty() ? "" : " · " + category)
+        + (query.isEmpty() ? "" : (literal ? " · 原文「" : " · 关联搜索「") + query + "」");
+  }
+
+  void clearBatch() {
+    selecting = inverse = false;
+    marks.clear();
+  }
+
+  void redrawAtCurrentPosition() {
+    int y = scroll.getScrollY();
+    render(false);
+    scroll.post(() -> scroll.scrollTo(0, y));
+  }
+
+  void beginBatch(String id) {
+    if (saving || page != 1 || selecting || displayedRequest == null
+        || !displayedRequest.toString().equals(request().toString())) return;
+    clearBatch();
+    selecting = true;
+    scope = scopeText();
+    if (id != null) marks.add(id);
+    redrawAtCurrentPosition();
+  }
+
+  void endBatch() {
+    if (saving) return;
+    clearBatch();
+    redrawAtCurrentPosition();
+  }
+
+  @Override public void onBackPressed() {
+    if (!locked && selecting) endBatch();
+    else super.onBackPressed();
+  }
+
+  int selectedCount() {
+    return inverse ? data.optInt("matches") - marks.size() : marks.size();
+  }
+
+  void toggleBatch(String id) {
+    if (saving || !selecting) return;
+    if (!marks.add(id)) marks.remove(id);
+    updateBatch();
+  }
+
+  TextView batchAction(String label, boolean destructive, Runnable action) {
+    TextView v = one(label, destructive ? 15 : 13, destructive ? RED : SUB, destructive);
+    v.setGravity(CENTER);
+    pad(v, 6, 0);
+    v.setAutoSizeTextTypeUniformWithConfiguration(
+        9, destructive ? 15 : 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+    v.setBackground(box(destructive ? 0xff482d39 : FIELD, 99, 0));
+    return act(v, action);
+  }
+
+  void buildBatchBar() {
+    batchBar.removeAllViews();
+    selectAll = batchAction("全选", false, () -> {
+      if (saving) return;
+      inverse = selectedCount() != data.optInt("matches");
+      marks.clear();
+      updateBatch();
+    });
+    add(batchBar, selectAll, 74, W);
+    space(batchBar, 6);
+    deleteBatch = batchAction("删除", true, this::previewBatch);
+    grow(batchBar, deleteBatch, W);
+    space(batchBar, 6);
+    add(batchBar, batchAction("取消", false, this::endBatch), 74, W);
+  }
+
+  void updateBatch() {
+    int count = selectedCount();
+    selectAll.setText(count == data.optInt("matches") ? "取消全选" : "全选");
+    deleteBatch.setText("删除 · " + count + " 笔");
+    deleteBatch.setEnabled(count > 0);
+    deleteBatch.setAlpha(count > 0 ? 1 : .46f);
+    for (Map.Entry<String, ImageView> item : markers.entrySet()) {
+      ImageView mark = item.getValue();
+      boolean checked = inverse != marks.contains(item.getKey());
+      mark.setImageAlpha(checked ? 255 : 0);
+      mark.setBackground(box(checked ? ACTION : FIELD, 13, checked ? ACTION : DIM));
+      mark.setContentDescription(checked ? "已选中" : "未选中");
+      mark.setSelected(checked);
+    }
+  }
+
+  void previewBatch() {
+    int count = selectedCount();
+    if (!selecting || saving || count <= 0 || !scope.equals(scopeText())) return;
+    JSONObject event = request();
+    put(event, "op", "batchPreview");
+    put(event, "inverse", inverse);
+    put(event, "count", count);
+    put(event, "ids", new JSONArray(marks));
+    String summary = batchScope();
+    work(() -> ask(event, EMPTY), report -> {
+      if (!selecting || !scope.equals(scopeText())) return;
+      int moves = report.optInt("moves");
+      String detail = summary + "。\n\n" + (report.optInt("related") > 0
+           ? "其中 " + report.optInt("related") + " 笔为关联结果，请核对后再删除。\n" : "") + (moves > 0 ? "包含 " + moves
+          + " 笔转账，两边账户余额都会同时调整。\n" : "")
+          + "仅删除选中的流水，保留账户。删除前会保存本机快照，恢复快照会替换整本账。";
+      put(event, "op", "batchDelete");
+      put(event, "proof", report.optString("proof"));
+      confirm("删除 " + count + " 笔流水？", detail, "确认删除", () ->
+        save(event, "已删除 " + count + " 笔流水", () -> {
+          clearBatch();
+          offset = 0;
+        }));
+    }, this::note);
+  }
+
+  View historyFilter(String caption, boolean active, Runnable choose) {
+    LinearLayout cell = row();
+    pad(cell, slim() ? 10 : 14, 0);
+    cell.setBackground(box(active ? SELECTED : FIELD, 15, 0));
+    cell.setSelected(active);
+    grow(cell, one(caption, 14, active ? SKY : SUB, active), 44);
+    space(cell, 4);
+    add(cell, icon("down", 15, active ? SKY : SUB), 15, 15);
+    return act(cell, choose);
+  }
+
+  void historyControls(int count) {
     LinearLayout bar = row();
-    bar.setBackground(box(FIELD, 24, 0));
-    pad(bar, 14, 6);
+    bar.setBackground(box(FIELD, 22, 0));
+    bar.setPadding(dp(14), 0, dp(query.isEmpty() ? 14 : 0), 0);
     add(bar, icon("search", 19, SUB), 19, 19);
-    space(bar, 10);
-    grow(
-        bar,
-        one(query.isEmpty() ? "搜索备注、账户、分类或金额" : query, 14, query.isEmpty() ? SUB : TEXT, false),
-        28);
-    if (!query.isEmpty())
-      add(
-          bar,
-          act(
-              icon("close", 20, SUB),
-              () -> {
-                query = "";
-                offset = 0;
-                refresh(false);
-              }),
-          20,
-          20);
+    space(bar, 9);
+    grow(bar, one(query.isEmpty() ? "搜索备注、账户、分类或金额" : query,
+                  14, query.isEmpty() ? SUB : TEXT, false), 46);
+    if (!query.isEmpty()) {
+      ImageView clear = icon("close", 18, SUB);
+      clear.setContentDescription("清空搜索");
+      pad(clear, 13, 13);
+      add(bar, act(clear, () -> {
+        query = "";
+        literal = false;
+        offset = 0;
+        refresh(false);
+      }), 44, 44);
+    }
     full(content, act(bar, this::search));
+    space(content, 9);
+    LinearLayout filters = row();
+    grow(filters, historyFilter(filter.isEmpty() ? "全部账户" : name(filter),
+                                !filter.isEmpty(), this::selectAccount), H);
+    space(filters, 8);
+    String label = kind.isEmpty() ? "类型与分类" : TITLES[Arrays.asList(TYPES).indexOf(kind)];
+    if (!category.isEmpty()) label = parentCat(category).equals("其他") ? label + " · " + category : category;
+    grow(filters, historyFilter(label, !kind.isEmpty(), this::categoryFilter), H);
+    full(content, filters);
     space(content, 10);
-    LinearLayout chips = row();
-    grow(
-        chips,
-        chip(filter.isEmpty() ? "全部账户" : name(filter), !filter.isEmpty(), this::selectAccount),
-        39);
-    space(chips, 6);
-    grow(
-        chips,
-        chip(
-            !category.isEmpty()
-                ? category
-                : kind.isEmpty() ? "收支类型" : TITLES[Arrays.asList(TYPES).indexOf(kind)],
-            !kind.isEmpty(),
-            () ->
-                choose(
-                    "筛选流水",
-                    new String[] {"全部类型", "支出", "收入", "转账"},
-                    Arrays.asList(TYPES).indexOf(kind) + 1,
-                    i -> {
-                      category = "";
-                      kind = i == 0 ? "" : TYPES[i - 1];
-                      offset = 0;
-                      refresh(false);
-                    })),
-        39);
-    space(chips, 6);
-    grow(
-        chips,
-        chip(
-            all ? "按月查看" : "全部日期",
-            all,
-            () -> {
-              all = !all;
-              offset = 0;
-              refresh(false);
-            }),
-        39);
-    full(content, chips);
-    if (dual()) {
-      section("筛选结果", null, null);
-      LinearLayout info = card();
-      pad(info, 18, 18);
-      for (String key : new String[] {"expense", "income", "net"}) {
-        boolean net = key.equals("net");
-        full(info, txt(net ? "净变动" : key.equals("income") ? "收入" : "支出", 13, SUB, false));
-        add(info, number("¥ " + cash(data.optLong(key)), net ? 25 : 20, net ? SKY : TEXT), W, 38);
-        if (!net) {
-          space(info, 7);
-          divider(info);
-          space(info, 14);
+
+    LinearLayout summary = card(), tools = row();
+    pad(summary, 14, 9);
+    LinearLayout title = col();
+    full(title, txt(count + " 笔流水", 15, TEXT, true));
+    if (!query.isEmpty()) {
+      space(title, 3);
+      int related = data.optInt("related");
+      String explain = literal ? "仅看原文" : related > 0 ? "含 " + related + " 笔关联匹配" : "已开启关联";
+      full(title, txt(explain, 12, SUB, false));
+    }
+    grow(tools, title, H);
+    if (!query.isEmpty()) {
+      space(tools, 4);
+      add(tools, chip(literal ? "开启关联" : "仅看原文", literal, () -> {
+        literal = !literal;
+        offset = 0;
+        refresh(false);
+      }), slim() ? 72 : 82, 40);
+    }
+    if (count > 0) {
+      space(tools, 6);
+      add(tools, chip("多选", false, () -> beginBatch(null)), slim() ? 54 : 62, 40);
+    }
+    full(summary, tools);
+    if (count > 0) {
+      space(summary, 8);
+      divider(summary);
+      space(summary, 10);
+      LinearLayout totals = row();
+      boolean stack = slim() || getResources().getConfiguration().fontScale > 1.25f
+          || (!hidden && Math.max(data.optLong("income"), data.optLong("expense")) >= 1000000000L);
+      if (stack) totals.setOrientation(LinearLayout.VERTICAL);
+      for (String key : new String[]{"expense", "income"}) {
+        boolean income = key.equals("income");
+        if (income) space(totals, stack ? 4 : 12);
+        LinearLayout item = stack ? row() : col();
+        TextView caption = txt(income ? "收入" : "支出", 12, SUB, false);
+        TextView value = number(cash(data.optLong(key)), 19, income ? MINT : TEXT);
+        if (stack) {
+          add(item, caption, H, H);
+          space(item, 8);
+          value.setGravity(END | CENTER_VERTICAL);
+          grow(item, value, 30);
+          full(totals, item);
+        } else {
+          full(item, caption);
+          add(item, value, W, 30);
+          grow(totals, item, H);
         }
       }
-      full(content, info);
-      nextPane();
+      full(summary, totals);
+      if (!filter.isEmpty() || dual()) {
+        space(summary, 5);
+        full(summary, txt((filter.isEmpty() ? "净变动  " : "含转账净变动  ")
+            + signed(data.optLong("net")), 13, SKY, true));
+      }
     }
+    full(content, summary);
+    nextPane();
+  }
+
+  void history() {
     int count = data.optInt("matches");
+    if (selecting) {
+      full(content, txt(batchScope(), 14, TEXT, true));
+      hint(content, "全选包含当前筛选的全部 " + count + " 笔，跨页保留选择。");
+      nextPane();
+    } else historyControls(count);
     if (count == 0) {
       space(content, 18);
-      empty("没有符合条件的流水", "可清除筛选并跨月查找", "查看所有流水", () -> list("", "", "", true));
+      if (!filter.isEmpty() && all && query.isEmpty() && category.isEmpty() && kind.isEmpty()
+          && byId.containsKey(filter)) {
+        empty("此账户没有流水", name(filter), "编辑账户", () -> account(byId.get(filter)));
+        return;
+      }
+      if (!all) empty("本月没有符合条件的流水", "保留账户、分类和搜索条件", "跨月查找", () -> {
+        all = true;
+        offset = 0;
+        refresh(false);
+      });
+      else if (query.isEmpty() && filter.isEmpty() && kind.isEmpty())
+        empty("还没有流水", "记录第一笔收支", "记一笔", () -> transaction(null, "", false));
+      else empty("没有符合条件的流水", "试试其他关键词或分类", "清除筛选", () -> list("", "", "", true));
       return;
     }
-    space(content, 13);
-    TextView meta =
-        txt(
-            count
-                + " 笔   ·   支出 "
-                + cash(data.optLong("expense"))
-                + "   收入 "
-                + cash(data.optLong("income"))
-                + (filter.isEmpty() ? "" : "\n含转账净变动  " + signed(data.optLong("net"))),
-            12,
-            SUB,
-            false);
-    if (dual()) meta.setText(count + " 笔流水");
-    full(content, meta);
     entries(false);
+    if (selecting) updateBatch();
     if (count > 40 || offset > 0) {
       LinearLayout pager = row();
       space(content, 15);
@@ -763,6 +967,32 @@ public final class MainActivity extends Forms {
     }
   }
 
+  void filterBy(String type, String key) {
+    dismiss();
+    kind = type;
+    category = key;
+    offset = 0;
+    refresh(false);
+  }
+
+  void categoryFilter() {
+    LinearLayout body = col();
+    String[] labels = {"全部", "支出", "收入", "转账"};
+    columns(body, 4, 4, i -> {
+      String type = i == 0 ? "" : TYPES[i-1];
+      return chip(labels[i], category.isEmpty() && kind.equals(type), () -> filterBy(type, ""));
+    }, 42);
+    for (String type : new String[]{"out","in"}) {
+      String current = kind.equals(type) ? category : "";
+      java.util.function.Consumer<String> open = group ->
+          pickDetail(type, group, current, true, key -> filterBy(type, key));
+      full(body, categoryHeading(type.equals("out") ? "支出分类" : "收入分类", () -> open.accept("")));
+      categoryGrid(body, type, current, open);
+    }
+    hint(body, "点分类可查看整类流水，也可以选择细分项。");
+    panel("筛选流水", body, null, null);
+  }
+
   void search() {
     LinearLayout l = col();
     EditText e = edit("输入关键词", query, 100);
@@ -770,6 +1000,7 @@ public final class MainActivity extends Forms {
     Runnable submit =
         () -> {
           query = e.getText().toString().trim();
+          literal = false;
           offset = 0;
           dismiss();
           refresh(false);
@@ -869,13 +1100,13 @@ public final class MainActivity extends Forms {
       }
     }
     primary();
-    section("账本管理", null, null);
+    section("数据与设置", null, null);
     LinearLayout actions = card();
     full(actions, line("sync", BLUE, "跨设备同步", "发送文件或合并另一台手机的改动", tools::syncMenu));
     divider(actions);
-    full(actions, line("folder", MINT, "备份与迁移", "自动备份、换机和历史快照", tools::backupMenu));
+    full(actions, line("folder", MINT, "备份与迁移", tools.status(), tools::backupMenu));
     divider(actions);
-    full(actions, line("safe", PURPLE, "安全与偏好", isLocked() ? "应用锁已开启" : "本机已加密", tools::settings));
+    full(actions, line("safe", PURPLE, "安全与偏好", isLocked() ? "应用锁已开启 · 动效与更新" : "应用锁、动效与更新", tools::settings));
     full(content, actions);
   }
 

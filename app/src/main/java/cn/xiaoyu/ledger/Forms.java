@@ -20,7 +20,7 @@ abstract class Forms extends Session {
     ListView list = new ListView(this);
     list.setDivider(null);
     list.setOverScrollMode(View.OVER_SCROLL_NEVER);
-    list.setSelector(new android.graphics.drawable.ColorDrawable(alpha(BLUE, 32)));
+    list.setSelector(box(alpha(BLUE, 32), 16, 0));
     list.setDrawSelectorOnTop(true);
     list.setVerticalScrollBarEnabled(true);
     class Accounts extends BaseAdapter {
@@ -168,7 +168,7 @@ abstract class Forms extends Session {
                 TextView item =
                     chip(
                         (i + 1) + " 月",
-                        month.equals(m),
+                        !all && month.equals(m),
                         () -> {
                           month = m;
                           all = false;
@@ -211,12 +211,21 @@ abstract class Forms extends Session {
             }),
         40,
         40);
+    if (page == 1) {
+      add(layout, chip("全部日期", all, () -> {
+        all = true;
+        offset = 0;
+        dismiss();
+        refresh(true);
+      }), W, 46);
+      space(layout, 9);
+    }
     full(layout, top);
     space(layout, 12);
     full(layout, months);
     draw.run();
     panel(
-        "选择月份",
+        page == 1 ? "日期范围" : "选择月份",
         layout,
         "回到本月",
         () -> {
@@ -254,17 +263,79 @@ abstract class Forms extends Session {
     focus(value);
   }
 
+  // Base the two-column layout on the actual sheet, including split-screen and fold changes.
+  LinearLayout accountField(String title, TextView value, View trailing) {
+    TextView label = txt(title, 14, SUB, false);
+    value.setId(View.generateViewId());
+    label.setLabelFor(value.getId());
+    value.setGravity(START | CENTER_VERTICAL);
+    value.setMinimumHeight(dp(52));
+    value.setIncludeFontPadding(false);
+    value.setBackground(null);
+    pad(value, 0, 8);
+    LinearLayout controls = row();
+    controls.setBaselineAligned(false);
+    grow(controls, value, H);
+    if (trailing != null) add(controls, trailing, 48, 48);
+    LinearLayout field = new LinearLayout(this) {
+      @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        float scale = getResources().getConfiguration().fontScale;
+        boolean stack = MeasureSpec.getSize(widthSpec) < dp(278 * Math.max(1f, scale));
+        setOrientation(stack ? VERTICAL : HORIZONTAL);
+        LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) label.getLayoutParams();
+        l.width = stack ? W : dp(80 * Math.max(1f, scale));
+        l.topMargin = stack ? dp(10) : 0;
+        LinearLayout.LayoutParams c = (LinearLayout.LayoutParams) controls.getLayoutParams();
+        c.width = stack ? W : 0;
+        c.weight = stack ? 0 : 1;
+        super.onMeasure(widthSpec, heightSpec);
+      }
+    };
+    field.setGravity(CENTER_VERTICAL);
+    field.setBaselineAligned(false);
+    field.setPadding(dp(14), 0, dp(trailing == null ? 14 : 4), 0);
+    full(field, label);
+    full(field, controls);
+    return field;
+  }
+
+  LinearLayout accountAction(String glyph, String title, int color, Runnable action) {
+    LinearLayout item = row();
+    item.setMinimumHeight(dp(50));
+    pad(item, 14, 9);
+    add(item, icon(glyph, 20, color), 20, 20);
+    space(item, 10);
+    grow(item, txt(title, 15, color == RED ? RED : TEXT, true), H);
+    add(item, icon("right", 15, DIM), 15, 15);
+    return act(item, action);
+  }
+
+  void accountDivider(LinearLayout group) {
+    View rule = new View(this);
+    rule.setBackgroundColor(alpha(TEXT, 24));
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(W, 1);
+    p.setMargins(dp(14), 0, dp(14), 0);
+    group.addView(rule, p);
+  }
+
   void account(JSONObject original) {
     boolean fresh = original == null;
     JSONObject existing = fresh ? obj() : original;
     String key = existing.optString("id", uuid());
     int[] style = {existing.optInt("style", 0)};
     LinearLayout body = col(), swatches = col();
-    label(body, "账户类型");
+    space(body, 6);
+    full(body, txt("账户类型", 13, SUB, true));
+    space(body, 7);
     full(body, swatches);
-    label(body, "账户名称");
+    space(body, 14);
+    LinearLayout fields = col();
+    fields.setBackground(box(FIELD, 15, 0));
+    fields.setClipToOutline(true);
+    full(body, fields);
     EditText name = edit("例如 " + EXAMPLES[style[0]], existing.optString("name"), 28);
-    full(body, name);
+    name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+    full(fields, accountField("账户名称", name, null));
     Runnable redraw =
         new Runnable() {
           public void run() {
@@ -284,7 +355,10 @@ abstract class Forms extends Session {
                       box(chosen ? alpha(TINTS[n], 26) : FIELD, 14, chosen ? TINTS[n] : EDGE));
                   add(l, icon(SYMBOLS[n], 22, TINTS[n]), 22, 22);
                   space(l, 5);
-                  add(l, txt(STYLES[n], 12, chosen ? TEXT : SUB, chosen), H, H);
+                  TextView type = one(STYLES[n], 12, chosen ? TEXT : SUB, chosen);
+                  type.setGravity(CENTER);
+                  type.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+                  add(l, type, W, 19);
                   return act(
                       l,
                       () -> {
@@ -296,42 +370,44 @@ abstract class Forms extends Session {
           }
         };
     redraw.run();
-    label(body, "开始记账日期");
-    TextView date = dayButton(existing.optString("start", day.toString()));
-    full(body, date);
-    label(body, "起始余额 · 元");
-    LinearLayout entry = row();
+    accountDivider(fields);
+    TextView date = number(existing.optString("start", day.toString()), 16, TEXT);
+    date.setTypeface(Typeface.DEFAULT);
+    ImageView calendar = icon("calendar", 20, SKY);
+    pad(calendar, 14, 14);
+    full(fields, act(accountField("开始日期", date, calendar), () -> date(date)));
+    accountDivider(fields);
     EditText value = amount(fresh ? "" : fixed(existing.optLong("base")), true);
-    grow(entry, value, H);
-    space(entry, 8);
-    TextView plus =
-        button(
-            "±",
-            false,
-            () -> {
-              String str = amountText(value);
-              value.setText(str.startsWith("-") ? str.substring(1) : "-" + str);
-              value.setSelection(value.length());
-            });
-    plus.setTextSize(22);
+    value.setTextSize(18);
+    value.setContentDescription("起始余额，单位元");
+    value.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+    TextView plus = txt("±", 21, SKY, true);
+    plus.setGravity(CENTER);
+    plus.setBackground(box(Color.TRANSPARENT, 24, 0));
     plus.setContentDescription("切换余额正负号");
-    add(entry, plus, 52, 56);
-    full(body, entry);
-    hint(body, "从今天开始就填现有余额。补记旧账时，请填开始日第一笔流水前的余额。留空按 0 元计算，负债可填负数。");
+    act(plus, () -> {
+      String str = amountText(value);
+      value.setText(str.startsWith("-") ? str.substring(1) : "-" + str);
+      value.setSelection(value.length());
+    });
+    full(fields, accountField("起始余额", value, plus));
+    name.setNextFocusForwardId(value.getId());
+    name.setNextFocusDownId(value.getId());
+    TextView help = txt("填写开始日首笔流水前的余额（元）。\n负债可填负数，留空按 0 计算。", 12, SUB, false);
+    help.setLineSpacing(dp(2), 1f);
+    help.setPadding(dp(4), dp(8), dp(4), dp(3));
+    full(body, help);
     if (!fresh) {
-      space(body, 12);
-      TextView del =
-          button(
-              "删除账户",
-              false,
-              () ->
-                  confirm(
-                      "删除账户？",
-                      "有关联流水时不会删除账户。",
-                      "删除",
-                      () -> save(obj("op", "delete", "id", "a/" + key), "账户已删除", this::reset)));
-      del.setTextColor(RED);
-      full(body, del);
+      space(body, 11);
+      LinearLayout actions = col();
+      actions.setBackground(box(FIELD, 15, 0));
+      actions.setClipToOutline(true);
+      full(actions, accountAction("list", "管理关联流水", SKY, () -> list(key, "", "", true)));
+      accountDivider(actions);
+      full(actions, accountAction("trash", "删除账户", RED,
+          () -> confirm("删除账户？", "有关联流水时无法删除。可先在「管理关联流水」中批量处理。",
+              "删除", () -> save(obj("op", "delete", "id", "a/" + key), "账户已删除", this::reset))));
+      full(body, actions);
     }
     panel(
         fresh ? "添加账户" : "编辑账户",
@@ -371,7 +447,7 @@ abstract class Forms extends Session {
     full(body, number(cash(a.optLong("balance")), 31, TEXT));
     hint(body, a.optString("start") + " 起　期初余额 " + cash(a.optLong("base")));
     space(body, 10);
-    full(body, line("list", BLUE, "账户流水", "查看全部日期的明细", () -> list(id, "", "", true)));
+    full(body, line("list", BLUE, "账户流水", "全部日期 · 支持多选删除", () -> list(id, "", "", true)));
     divider(body);
     full(body, line("edit", MINT, "编辑账户", "名称、类型、起始日与余额", () -> account(a)));
     panel(a.optString("name"), body, "用此账户记账", () -> transaction(null, id, false));
@@ -381,10 +457,199 @@ abstract class Forms extends Session {
   int colorFor(String kind, String category) {
     if ("in".equals(kind)) return MINT;
     if ("move".equals(kind)) return PURPLE;
-    JSONArray out = data.optJSONArray("outCats");
-    for (int i = 0; i < out.length(); i++)
-      if (out.optString(i).equals(category)) return EXPENSE_COLORS[i % EXPENSE_COLORS.length];
-    return EXPENSE_COLORS[EXPENSE_COLORS.length - 1];
+    return expenseColor(parentCat(category));
+  }
+
+  static String parentCat(String key) {
+    int pos = key.indexOf('·');
+    return pos < 0 ? key : key.substring(0, pos);
+  }
+
+  // Both the form and the history filter commit a choice only on the second tap.
+  LinearLayout categoryHeading(String title, Runnable search) {
+    LinearLayout line = row();
+    grow(line, one(title, 13, SUB, true), 42);
+    LinearLayout button = row();
+    pad(button, 8, 0);
+    add(button, icon("search", 16, SKY), 16, 16);
+    space(button, 5);
+    add(button, one("搜索分类", 13, SKY, true), H, 42);
+    add(line, act(button, search), H, 42);
+    return line;
+  }
+
+  void categoryGrid(LinearLayout host, String type, String selected,
+                    java.util.function.Consumer<String> choose) {
+    JSONArray groups = data.optJSONArray(type + "Cats");
+    columns(host, 5, groups.length(), i -> {
+      String group = groups.optString(i);
+      boolean active = group.equals(parentCat(selected));
+      int tint = colorFor(type, group);
+      LinearLayout cell = col();
+      cell.setGravity(CENTER);
+      cell.setSelected(active);
+      cell.setContentDescription(group + (active ? "，已选中" : "") + "，选择细分");
+      cell.setBackground(box(active ? alpha(tint, 40) : FIELD, 14, active ? tint : 0));
+      add(cell, icon(group, 21, tint), 21, 21);
+      space(cell, 4);
+      TextView label = one(group, 12, active ? TEXT : SUB, active);
+      label.setGravity(CENTER);
+      label.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+      add(cell, label, W, 19);
+      return act(cell, () -> choose.accept(group));
+    }, 60);
+  }
+
+  void pickDetail(String type, String group, String current, boolean filtering,
+                  java.util.function.Consumer<String> done) {
+    String direction = type.equals("out") ? "支出" : "收入";
+    EditText field = edit("搜索全部" + direction + "分类、别名或拼音", "", 40);
+    field.setTextSize(14);
+    field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+    LinearLayout searchBar = row();
+    searchBar.setBackground(box(FIELD, 15, 0));
+    field.setBackground(null);
+    grow(searchBar, field, H);
+    ImageView clear = control("close", "清空搜索", () -> field.setText(""));
+    clear.setVisibility(View.GONE);
+    add(searchBar, clear, 44, 44);
+    // Keep the search field still as results change. The window can shrink for the IME.
+    ListView list = new ListView(this) {
+      @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int max = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED
+            ? dp(460) : MeasureSpec.getSize(heightSpec);
+        super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(Math.min(dp(460), max), MeasureSpec.EXACTLY));
+      }
+    };
+    list.setDivider(null);
+    list.setSelector(android.R.color.transparent);
+    list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    class Results extends BaseAdapter {
+      final ArrayList<java.util.function.Supplier<View>> lines = new ArrayList<>();
+      int generation;
+      String status = "正在加载分类…";
+      Dialog window;
+
+      public int getCount() { return Math.max(1, lines.size()); }
+      public Object getItem(int pos) { return pos; }
+      public long getItemId(int pos) { return pos; }
+      // Rows contain their own buttons. Disabling adapter rows would also disable result taps.
+      public View getView(int pos, View recycled, ViewGroup parent) {
+        if (!lines.isEmpty()) return lines.get(pos).get();
+        TextView message = txt(status, 14, SUB, false);
+        message.setGravity(CENTER);
+        pad(message, 10, 30);
+        return message;
+      }
+      void commit(String key) {
+        if (picker != window || !window.isShowing() || lines.isEmpty()) return;
+        tap();
+        closePicker();
+        done.accept(key);
+      }
+      View result(JSONArray item, boolean browsing) {
+        String root = item.optString(0), section = item.optString(1), name = item.optString(2);
+        boolean whole = section.equals("-");
+        String key = whole ? root : root + "·" + name;
+        String title = whole ? (filtering ? "全部" + root : "不细分 · " + root) : name;
+        String sub = whole ? (filtering ? "包括未细分和所有细分" : "仅记录大类")
+            : root + " · " + section;
+        return act(option(root, colorFor(type, root), title, browsing ? "" : sub,
+                          null, current.equals(key)), () -> commit(key));
+      }
+      void display(JSONArray items, boolean browsing) {
+        lines.clear();
+        status = "没有匹配的分类，试试更短的词或拼音";
+        for (int i = 0; i < items.length();) {
+          JSONArray item = items.optJSONArray(i);
+          String section = item.optString(1);
+          if (!browsing || section.equals("-")) {
+            lines.add(() -> result(item, browsing));
+            i++;
+            continue;
+          }
+          int start = i;
+          while (i < items.length() && items.optJSONArray(i).optString(1).equals(section)) i++;
+          int size = i - start;
+          lines.add(() -> {
+            LinearLayout part = col();
+            label(part, section);
+            int n = widthDp() < 340 || getResources().getConfiguration().fontScale > 1.12f ? 2 : 3;
+            columns(part, n, size, index -> {
+              String name = items.optJSONArray(start + index).optString(2);
+              String key = group + "·" + name;
+              boolean active = current.equals(key);
+              TextView v = chip(name, active, () -> commit(key));
+              v.setSelected(active);
+              pad(v, 4, 4);
+              if (active) {
+                int tint = colorFor(type, group);
+                v.setBackground(box(alpha(tint, 42), 18, tint));
+                v.setTextColor(TEXT);
+              }
+              return v;
+            }, 46);
+            space(part, 5);
+            return part;
+          });
+        }
+        notifyDataSetChanged();
+        list.setSelection(0);
+      }
+      void search(String text) {
+        int ticket = ++generation;
+        clear.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+        String term = text.trim();
+        lines.clear();
+        status = "正在查找…";
+        if (term.isEmpty() && group.isEmpty()) {
+          lines.add(() -> {
+            LinearLayout roots = col();
+            label(roots, direction + "分类");
+            categoryGrid(roots, type, current, key -> pickDetail(type, key, current, filtering, done));
+            return roots;
+          });
+          notifyDataSetChanged();
+          return;
+        }
+        notifyDataSetChanged();
+        field.postDelayed(() -> {
+          if (ticket != generation || picker != window) return;
+          WORK.execute(() -> {
+            try {
+              JSONArray items = ask(obj("op", "pickCategory", "kind", type, "group", group, "q", term),
+                                    EMPTY).getJSONArray("items");
+              runOnUiThread(() -> {
+                if (ticket == generation && picker == window) display(items, term.isEmpty());
+              });
+            } catch (Exception error) {
+              runOnUiThread(() -> {
+                if (ticket != generation || picker != window) return;
+                status = "分类加载失败，请关闭后重试";
+                notifyDataSetChanged();
+              });
+            }
+          });
+        }, term.isEmpty() ? 0 : 90);
+      }
+    }
+    Results results = new Results();
+    list.setItemsCanFocus(true);
+    list.setAdapter(results);
+    field.addTextChangedListener(new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      public void afterTextChanged(android.text.Editable s) { results.search(s.toString()); }
+    });
+    field.setOnEditorActionListener((v, action, event) -> {
+      getSystemService(android.view.inputmethod.InputMethodManager.class)
+          .hideSoftInputFromWindow(field.getWindowToken(), 0);
+      return true;
+    });
+    results.window = showPanel(group.isEmpty() ? "搜索" + direction + "分类" : group + "细分",
+                               list, searchBar, null, null, true);
+    results.search("");
+    if (group.isEmpty()) focus(field);
   }
 
   void transaction(JSONObject existing, String chosen, boolean copy) {
@@ -399,6 +664,7 @@ abstract class Forms extends Session {
     final JSONObject old;
     final boolean editMode, copy;
     String id, from, to, cat, type;
+    final Map<String, String> drafts = new HashMap<>();
     EditText amount, noteField;
     TextView date;
     LinearLayout body = col(), modes = row(), categories = col(), accountsRow = col();
@@ -414,12 +680,7 @@ abstract class Forms extends Session {
       to = old.optString("b");
       type = old.optString("kind", kind.isEmpty() ? "out" : kind);
       if (type.equals("move") && accounts.length() < 2) type = "out";
-      cat = old.optString("cat", category);
-      if (cat.isEmpty()) cat = first();
-    }
-
-    String first() {
-      return type.equals("move") ? "转账" : data.optJSONArray(type + "Cats").optString(0);
+      cat = type.equals("move") ? "转账" : old.optString("cat");
     }
 
     String when() {
@@ -438,35 +699,37 @@ abstract class Forms extends Session {
       add(money, txt("¥", 24, SUB, true), H, H);
       amount = amount(old.has("value") ? fixed(old.optLong("value")) : "", false);
       amount.setBackgroundColor(0);
+      amount.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
       grow(money, amount, 62);
       full(body, money);
-      space(body, 12);
+      space(body, 4);
       full(body, categories);
-      full(body, accountsRow);
-      label(body, "日期");
-      date = dayButton(editMode ? old.optString("day") : when());
-      full(body, date);
-      label(body, "备注");
+      LinearLayout fields = col();
+      fields.setBackground(box(FIELD, 15, 0));
+      fields.setClipToOutline(true);
+      full(body, fields);
+      full(fields, accountsRow);
+      accountDivider(fields);
+      date = number(editMode ? old.optString("day") : when(), 16, TEXT);
+      date.setTypeface(Typeface.DEFAULT);
+      ImageView calendar = icon("calendar", 20, SKY);
+      pad(calendar, 14, 14);
+      full(fields, act(accountField("日期", date, calendar), () -> date(date)));
+      accountDivider(fields);
       noteField = edit("选填，方便日后搜索", old.optString("note"), 100);
-      full(body, noteField);
+      noteField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+      full(fields, accountField("备注", noteField, null));
       if (editMode) {
         space(body, 12);
-        LinearLayout extras = row();
-        grow(extras, button("复制到今天", false, () -> transaction(old, "", true)), 44);
-        space(extras, 8);
-        TextView del =
-            button(
-                "删除",
-                false,
-                () ->
-                    confirm(
-                        "删除这笔流水？",
-                        "相关余额和统计会同时更新。同步时会保留删除记录。",
-                        "确认删除",
-                        () ->
-                            save(obj("op", "delete", "id", "r/" + id), "流水已删除", () -> offset = 0)));
-        del.setTextColor(RED);
-        grow(extras, del, 44);
+        LinearLayout extras = col();
+        extras.setBackground(box(FIELD, 15, 0));
+        extras.setClipToOutline(true);
+        full(extras, accountAction("calendar", "复制到今天", SKY, () -> transaction(old, "", true)));
+        accountDivider(extras);
+        full(extras, accountAction("trash", "删除流水", RED, () ->
+            confirm("删除这笔流水？", "相关余额和统计会同时更新。同步时会保留删除记录。",
+                    "确认删除", () -> save(obj("op", "delete", "id", "r/" + id),
+                                           "流水已删除", () -> offset = 0))));
         full(body, extras);
       }
       redraw();
@@ -496,8 +759,9 @@ abstract class Forms extends Session {
                     return;
                   }
                   if (!type.equals(TYPES[k])) {
+                    drafts.put(type, cat);
                     type = TYPES[k];
-                    cat = first();
+                    cat = type.equals("move") ? "转账" : drafts.getOrDefault(type, "");
                     redraw();
                   }
                 }),
@@ -512,34 +776,30 @@ abstract class Forms extends Session {
             }
           }
         hint(categories, "转账只调整两边余额，不计入收入和支出。");
+        space(categories, 12);
         selector("转出账户", true);
+        accountDivider(accountsRow);
         selector("转入账户", false);
       } else {
-        JSONArray cats = data.optJSONArray(type + "Cats");
-        columns(
-            categories,
-            5,
-            cats.length(),
-            i -> {
-              String k = cats.optString(i);
-              boolean active = k.equals(cat);
-              int color = colorFor(type, k);
-              LinearLayout l = col();
-              l.setGravity(CENTER);
-              l.setBackground(box(active ? alpha(color, 40) : PANEL, 14, active ? color : 0));
-              add(l, icon(k, 21, active ? color : SUB), 21, 21);
-              space(l, 5);
-              add(l, txt(k, 12, active ? TEXT : SUB, active), H, H);
-              return act(
-                  l,
-                  () -> {
-                    cat = k;
-                    redraw();
-                  });
-            },
-            61);
+        full(categories, categoryHeading("选择分类", () -> chooseDetail("")));
+        categoryGrid(categories, type, cat, this::chooseDetail);
+        LinearLayout detail = row();
+        pad(detail, 4, 0);
+        add(detail, one("细分分类", 13, SUB, false), H, 46);
+        space(detail, 10);
+        String choice = cat.isEmpty() ? "未选择" : cat.contains("·")
+            ? cat.substring(cat.indexOf('·') + 1) : cat + " · 不细分";
+        TextView selected = one(choice, 14, cat.isEmpty() ? DIM : TEXT, !cat.isEmpty());
+        selected.setGravity(END | CENTER_VERTICAL);
+        selected.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        grow(detail, selected, 46);
+        full(categories, detail);
         selector("账户", true);
       }
+    }
+
+    void chooseDetail(String group) {
+      pickDetail(type, group, cat, false, key -> { cat = key; redraw(); });
     }
 
     List<String> sortedIds() {
@@ -553,17 +813,19 @@ abstract class Forms extends Session {
       String id = source ? from : to;
       JSONObject a = byId.get(id);
       int style = a.optInt("style");
-      label(accountsRow, title);
       LinearLayout line = row();
-      pad(line, 12, 8);
-      line.setBackground(box(FIELD, 14, EDGE));
+      pad(line, 14, 9);
+      add(line, one(title, 14, SUB, false), H, H);
+      space(line, 12);
       add(line, tile(SYMBOLS[style], TINTS[style], 32), 32, 32);
-      space(line, 10);
-      grow(line, one(name(id), 15, TEXT, true), 34);
-      space(line, 5);
-      TextView v = one(cash(a.optLong("balance")), 12, SUB, false);
-      v.setMaxWidth(dp(124));
-      add(line, v, H, H);
+      space(line, 9);
+      LinearLayout info = col();
+      full(info, one(name(id), 15, TEXT, true));
+      space(info, 3);
+      TextView balance = number("余额  " + cash(a.optLong("balance")), 12, SUB);
+      balance.setTypeface(Typeface.DEFAULT);
+      add(info, balance, W, 18);
+      grow(line, info, H);
       space(line, 6);
       add(line, icon("down", 16, DIM), 16, 16);
       full(
@@ -589,6 +851,11 @@ abstract class Forms extends Session {
     }
 
     void submit() {
+      if (!type.equals("move") && cat.isEmpty()) {
+        note("请先选择分类");
+        chooseDetail("");
+        return;
+      }
       String when = date.getText().toString();
       JSONObject event =
           obj(
@@ -621,7 +888,7 @@ abstract class Forms extends Session {
             if (page == 1
                 && (!query.isEmpty()
                     || !kind.isEmpty() && !kind.equals(type)
-                    || !category.isEmpty() && !category.equals(cat)
+                    || !category.isEmpty() && !category.equals(cat) && !category.equals(parentCat(cat))
                     || !filter.isEmpty()
                         && !filter.equals(from)
                         && !(type.equals("move") && filter.equals(to)))) reset();

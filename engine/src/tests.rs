@@ -363,3 +363,212 @@ fn signed_search_obeys_transfer_side() {
        assert_eq!(b.view(&json!({"month":"2024-03","filter":id,"q":q})).unwrap()["matches"],matches);
     }
 }
+
+fn batch_engine(book: &Book) -> Engine {
+    Engine { live: Some(book.clone()), staged: None }
+}
+fn batch_prepare(engine: &mut Engine, q: &mut V) -> V {
+    q["op"]=json!("batchPreview");
+    let summary:V=serde_json::from_slice(&engine.exec(q,&[]).unwrap()).unwrap();
+    q["op"]=json!("batchDelete");
+    q["proof"]=summary["proof"].clone();
+    summary
+}
+#[test]
+fn batch_cross_page_and_sync() {
+    let mut b=legacy();
+    for i in 0..83 {
+        change(&mut b,&format!("p{i}"),"1").unwrap();
+    }
+    b.edit(&json!({"op":"row","id":"elsewhere","kind":"in","cat":"工资","a":"b","amount":"20","day":"2024-03-03","today":"2024-03-05"})).unwrap();
+    let mut e=batch_engine(&b);
+    let mut q=json!({"month":"2024-04","all":true,"filter":"a","offset":40,"limit":40,"count":82,"ids":["p1","p81"],"inverse":true});
+    batch_prepare(&mut e,&mut q);
+    e.exec(&q,&[]).unwrap();
+    assert_eq!(view(e.live.as_ref().unwrap())["rowCount"],85);
+    e.exec(&json!({"op":"abort"}),&[]).unwrap();
+    assert_eq!(view(e.live.as_ref().unwrap())["rowCount"],85);
+    let encoded=e.exec(&q,&[]).unwrap();
+    e.exec(&json!({"op":"commit"}),&[]).unwrap();
+    let mut after=Book::decode(&encoded).unwrap();
+    assert_eq!(view(&after)["rowCount"],3);
+    assert_eq!(view(&after)["exp"],200);
+    assert_eq!(view(&after)["inc"],2000);
+    assert_eq!(view(&merge(&after,&b))["rowCount"],3);
+    assert!(after.edit(&json!({"op":"delete","id":"a/a","today":"2024-03-05"})).is_err());
+    assert!(e.exec(&q,&[]).is_err());
+}
+#[test]
+fn batch_transfer_both_sides_and_delete_account() {
+    let mut b=legacy();
+    b.edit(&json!({"op":"row","kind":"move","cat":"转账","a":"b","b":"a","id":"y","amount":"30.18","today":"2024-03-02","day":"2024-03-01"})).unwrap();
+    let mut e=batch_engine(&b);
+    let mut q=json!({"month":"2024-03","filter":"a","ids":[],"inverse":true,"count":2});
+    assert_eq!(batch_prepare(&mut e,&mut q)["moves"],1);
+    let mut after=Book::decode(&e.exec(&q,&[]).unwrap()).unwrap();
+    assert_eq!(view(&after)["accounts"][1]["balance"],1000);
+    assert_eq!(view(&after)["total"],101000);
+    assert_eq!(view(&after)["budget"],40000);
+    after.edit(&json!({"op":"delete","id":"a/a","today":"2024-03-05"})).unwrap();
+    assert_eq!(view(&after)["total"],1000);
+}
+#[test]
+fn batch_reject_wrong_scope_and_stale_proof() {
+    let mut e=batch_engine(&legacy());
+    let mut q=json!({"month":"2024-03","kind":"out","q":"饭","ids":["x"],"count":1,"inverse":false});
+    batch_prepare(&mut e,&mut q);
+    for (k,v) in [("filter",json!("b")),("month",json!("2024-02")),("kind",json!("in")),("q",json!("咖啡")),("q",json!("吃饭")),("literal",json!(true)),("ids",json!(["x","x"])),("ids",json!(["a/a"])),("count",json!(0)),("proof",json!("bad"))] {
+        let mut wrong=q.clone();
+        wrong[k]=v;
+        assert!(e.exec(&wrong,&[]).is_err());
+        assert!(e.staged.is_none());
+    }
+    change(e.live.as_mut().unwrap(),"x","20").unwrap();
+    assert!(e.exec(&q,&[]).is_err());
+    assert_eq!(view(e.live.as_ref().unwrap())["exp"],2000);
+}
+#[test]
+fn batch_only_filtered_month() {
+    let mut b=legacy();
+    b.edit(&json!({"op":"row","id":"other","kind":"out","cat":"餐饮","a":"a","amount":"8","day":"2024-04-01","today":"2024-04-05"})).unwrap();
+    let mut e=batch_engine(&b);
+    let mut q=json!({"month":"2024-03","category":"餐饮","q":"-12.50","ids":[],"count":1,"inverse":true});
+    batch_prepare(&mut e,&mut q);
+    let after=Book::decode(&e.exec(&q,&[]).unwrap()).unwrap();
+    assert_eq!(view(&after)["exp"],0);
+    assert_eq!(view(&after)["rowCount"],1);
+}
+
+fn categorized(b: &mut Book,id:&str,kind:&str,cat:&str,note:&str) {
+    b.edit(&json!({"op":"row","id":id,"kind":kind,"cat":cat,"a":"a","note":note,
+        "amount":"8.50","day":"2024-03-01","today":"2024-03-01"})).unwrap();
+}
+fn find_rows(b:&Book,term:&str)->V {b.view(&json!({"month":"2024-03","q":term})).unwrap()}
+#[test]
+fn catalog_every_term_and_roundtrip() {
+    let mut b=legacy();
+    let mut entries=0;
+    let mut aliases=0;
+    for (i,line) in include_str!("categories.txt").lines().enumerate(){
+        let mut parts=line.split_whitespace();
+        let kind=parts.next().unwrap();
+        let group=parts.next().unwrap();
+        let sub=parts.next().unwrap();
+        assert!(if kind=="out"{OUT.contains(&group)}else{IN.contains(&group)});
+        let cat=if sub=="-"{group.to_owned()}else{entries+=1;format!("{group}·{sub}")};
+        let id=format!("k{i}");
+        categorized(&mut b,&id,kind,&cat,"");
+        let row=b.rows().find(|(k,_,_)|*k==id).unwrap().2;
+        for term in parts.skip(3) {
+            aliases+=1;
+            assert!(search::Query::new(term,false,false).hit(&b,row,"").is_some(),"{cat} {term}");
+        }
+    }
+    assert_eq!(entries,367);
+    assert_eq!(aliases,1368);
+    let restored=Book::decode(&bytes(&b).unwrap()).unwrap();
+    assert_eq!(view(&b),view(&restored));
+    assert_eq!(view(&b)["categories"].as_array().unwrap().len(),10);
+    assert_eq!(view(&merge(&b,&legacy())),view(&b));
+}
+#[test]
+fn related_search_is_explainable() {
+    let mut b=legacy();
+    categorized(&mut b,"take","out","餐饮·外卖","");
+    categorized(&mut b,"coffee","out","餐饮·饮品","早晨");
+    categorized(&mut b,"legacy","out","餐饮","咖啡");
+    categorized(&mut b,"job","in","兼职·配送","");
+    categorized(&mut b,"car","out","交通·打车","DiDi");
+    for (w,n) in [("吃饭",4),("微信 外卖",2),("吃飯",4),("外卖",2),("外賣",2),("点餐",2),("外卖骑手工资",1),
+        ("滴滴",1),("打车",1),("ＤＩＤＩ",1),("微信　打车",1),("微信 外卖 8.50",1),
+        ("支付宝 外卖",0),("－８．５０",4),("－１２．５０",1),("普通未知词",0)]{
+        assert_eq!(find_rows(&b,w)["matches"],n,"{w}");
+    }
+    assert_eq!(find_rows(&b,"外卖")["related"],1);
+    assert_eq!(b.view(&json!({"month":"2024-03","q":"外卖","literal":true})).unwrap()["matches"],1);
+    assert_eq!(b.view(&json!({"month":"2024-03","category":"餐饮"})).unwrap()["matches"],4);
+    assert_eq!(b.view(&json!({"month":"2024-03","category":"餐饮·外卖"})).unwrap()["matches"],1);
+    assert_eq!(b.view(&json!({"month":"2024-03","kind":"in","q":"吃饭"})).unwrap()["matches"],0);
+    b.hidden=true;
+    assert_eq!(find_rows(&b,"吃饭 8.50")["matches"],0);
+}
+#[test]
+fn association_delete_uses_visible_scope() {
+    let mut b=legacy();
+    categorized(&mut b,"d","out","餐饮·外卖","");
+    categorized(&mut b,"e","out","餐饮·早餐","");
+    let mut e=batch_engine(&b);
+    let mut q=json!({"month":"2024-03","q":"外卖","ids":[],"count":2,"inverse":true});
+    assert_eq!(batch_prepare(&mut e,&mut q)["related"],1);
+    let after=Book::decode(&e.exec(&q,&[]).unwrap()).unwrap();
+    assert_eq!(view(&after)["rowCount"],1);
+    assert_eq!(view(&after)["rows"][0]["cat"],"餐饮·早餐");
+}
+#[test]
+fn invalid_child_rejected() {
+    for cat in ["餐饮·","餐饮·工资","交通·外卖","餐饮·外卖·早餐","不存在"] {
+        assert!(!search::valid("out",cat));
+    }
+    assert!(!search::valid("in","其他·保险"));
+    assert!(!search::valid("out","其他·补贴"));
+}
+
+#[test]
+fn search_account_style_and_raw_mode() {
+    let mut b=legacy();
+    b.edit(&json!({"op":"account","id":"a","name":"主账户","amount":"1000","style":0,"today":"2024-03-01","day":"2024-02-29"})).unwrap();
+    assert_eq!(find_rows(&b,"微信 外卖")["related"],1);
+    assert_eq!(find_rows(&b,"支付宝 外卖")["matches"],0);
+    assert_eq!(b.view(&json!({"month":"2024-03","q":"微信","literal":true})).unwrap()["matches"],0);
+}
+
+#[test]
+fn major_purchases_filters_and_round_trip() {
+    let mut b = legacy();
+    for (id, cat) in [("h","居家·买房"), ("c","交通·买车"), ("p","居家·购房首付")] {
+        categorized(&mut b,id,"out",cat,"");
+    }
+    let restored=Book::decode(&bytes(&b).unwrap()).unwrap();
+    for (q,expected) in [("买房",2),("买车",1),("购车",1),("首付",1)] {
+        assert_eq!(find_rows(&restored,q)["matches"],expected,"{q}");
+    }
+    assert_eq!(restored.view(&json!({"month":"2024-03","category":"居家"})).unwrap()["matches"],2);
+    assert_eq!(restored.view(&json!({"month":"2024-03","category":"居家·买房"})).unwrap()["matches"],1);
+    assert!(!search::valid("out",""));
+    assert!(!search::valid("in","居家·买房"));
+}
+
+#[test]
+fn picker_does_not_expand_batch_delete_scope() {
+    let mut book = legacy();
+    categorized(&mut book, "car", "out", "交通·购车首付", "");
+    categorized(&mut book, "home", "out", "居家·购房首付", "");
+    let mut engine = batch_engine(&book);
+    let mut request = json!({
+        "month":"2024-03", "all":true, "kind":"out", "category":"居家·购房首付",
+        "filter":"a", "ids":[], "count":1, "inverse":true
+    });
+    batch_prepare(&mut engine,&mut request);
+    let hits: V = serde_json::from_slice(&engine.exec(
+        &json!({"op":"pickCategory","kind":"out","q":"首付"}), &[]).unwrap()).unwrap();
+    assert!(hits["items"].as_array().unwrap().len() >= 2);
+    assert!(engine.staged.is_none());
+    let mut wrong = request.clone();
+    wrong["category"] = json!("交通·购车首付");
+    assert!(engine.exec(&wrong, &[]).is_err());
+    let after = Book::decode(&engine.exec(&request, &[]).unwrap()).unwrap();
+    assert_eq!(find_rows(&after,"首付")["matches"],1);
+    assert_eq!(find_rows(&after,"首付")["rows"][0]["cat"],"交通·购车首付");
+    assert_eq!(find_rows(&after,"购车首负")["matches"],0);
+}
+
+#[test]
+fn picker_names_and_romanization_round_trip() {
+    for item in &search::dictionary().picker {
+        for term in [item.name, item.keys[0], item.keys[1]] {
+            let result = picker::choices(&json!({"kind":item.kind,"q":term}));
+            assert!(result["items"].as_array().unwrap().iter().any(|r|
+                r[0]==item.group && r[2]==item.name), "{} {}",item.name,term);
+        }
+    }
+}

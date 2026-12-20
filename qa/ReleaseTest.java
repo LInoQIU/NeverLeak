@@ -29,6 +29,9 @@ public class ReleaseTest {
     public boolean usingProxy() { return false; }
   }
   public static void main(String[] args) throws Exception {
+    check(ReleaseCheck.newer("v1.1.0", "1.0.2"));
+    check(ReleaseCheck.newer("v1.1.0", "1.0.3"));
+    check(!ReleaseCheck.newer("v1.1.0", "1.1.0"));
     for(String v : new String[]{"v1.0.2","1.0.10","V1.10.0","2.0.0"})
       check(ReleaseCheck.newer(v,"1.0.1"));
     check(!ReleaseCheck.newer("v1.0.1","1.0.1"));
