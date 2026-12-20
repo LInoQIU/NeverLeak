@@ -24,6 +24,12 @@ public final class MainActivity extends Forms {
   LinearLayout content;
   int previous = 0, accountOffset = 0;
   Tools tools;
+ 
+  @Override
+  void resumeBook() {
+    super.resumeBook();
+    tools.updates.onForeground();
+  }
   QrSync codes;
 
   @Override

@@ -18,11 +18,13 @@ import org.json.*;
 final class Tools {
   static final int QR_SEND = 670, QR_RECEIVE = 671;
   final MainActivity a;
+  final Updates updates;
   final Context c;
   static final int EXPORT = 601, IMPORT = 602, RESTORE = 603, FOLDER = 604;
 
   Tools(MainActivity activity) {
     a = activity;
+    updates = new Updates(activity);
     c = a.getApplicationContext();
   }
 
@@ -56,7 +58,9 @@ final class Tools {
               settings();
             }));
     a.divider(panel);
-    a.full(panel, a.line("info", SUB, "使用说明", "NeverLeak  1.0.0", this::help));
+    a.full(panel, a.line("load", BLUE, "检查更新", updates.summary(), updates::show));
+    a.divider(panel);
+    a.full(panel, a.line("info", SUB, "使用说明", "NeverLeak  " + updates.current, this::help));
     a.panel("设置", panel, null, null);
   }
 
@@ -74,7 +78,7 @@ final class Tools {
     guide(panel, "余额如何计算", "以人民币记账。每个账户从开始日第一笔账之前的余额算起。信用卡欠款可填负数，还款记为转入信用卡。所有账户的当前余额包含负数。");
     guide(panel, "选择日期", "总览切换月份只影响收支、预算和流水。记账时请核对日期。统计页可滑动查看当月每日余额。");
     guide(panel, "修正账目", "点已有流水可修改、复制或删除。点账户可编辑起始日与余额。转账同时更新两个账户，收支统计不重复计入。");
-    guide(panel, "本地与隐私", "应用不申请联网权限，不读取支付软件。眼睛按钮隐藏概览和账户选择器的金额，编辑与同步核对仍会显示金额。应用锁开启后切到后台即锁定。");
+    guide(panel, "本地与隐私", "仅检查更新时连接 GitHub，不上传账本。自动检查默认关闭。眼睛按钮隐藏概览和账户选择器的金额，编辑与同步核对仍会显示金额。应用锁开启后切到后台即锁定。");
     guide(panel, "保留数据", "卸载或清除数据会丢失本机账本和快照。请把加密文件另存到安全位置，保管好密码。单个解密账本最大 48 MiB。");
     a.space(panel, 16);
     a.full(

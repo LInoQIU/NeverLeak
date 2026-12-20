@@ -186,7 +186,7 @@ final class Art {
       if (w <= 0 || h <= 0) return;
       core = linear(0, 0, w, 0, 0xff419aff, 0xff66dfff, 0xff51adff);
       area = linear(0, 0, 0, h, 0x5534baff, 0x18299bf4, 0x002185e4);
-      spot = halo(0, 0, u.dp(15), 0x992daaff);
+      spot = halo(0, 0, u.dp(9), 0x832daaff);
     }
 
     int at;
@@ -243,13 +243,13 @@ final class Art {
       p.setStrokeCap(Paint.Cap.ROUND);
       p.setStrokeJoin(Paint.Join.ROUND);
       p.setColor(0x0b21aeff);
-      p.setStrokeWidth(15f * d);
-      c.drawPath(curve, p);
-      p.setColor(0x1624acff);
       p.setStrokeWidth(9f * d);
       c.drawPath(curve, p);
+      p.setColor(0x1624acff);
+      p.setStrokeWidth(6f * d);
+      c.drawPath(curve, p);
       p.setColor(0x302baaff);
-      p.setStrokeWidth(5f * d);
+      p.setStrokeWidth(4f * d);
       c.drawPath(curve, p);
       p.setColor(Color.WHITE);
       p.setShader(core);
@@ -270,7 +270,7 @@ final class Art {
       p.setShader(spot);
       c.save();
       c.translate(cx, cy);
-      c.drawCircle(0, 0, 15 * d, p);
+      c.drawCircle(0, 0, 9 * d, p);
       c.restore();
       p.setShader(null);
       p.setColor(TEXT);
