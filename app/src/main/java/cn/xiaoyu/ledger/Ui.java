@@ -44,6 +44,8 @@ abstract class Ui extends Activity {
       case "交通": return 0xff3978ff;
       case "购物": return 0xfff456b2;
       case "居家": return 0xffac7855;
+      case "数字服务": return 0xff737bff;
+      case "校园": return 0xfff5ab98;
       case "娱乐": return 0xff9959f4;
       case "健康": return 0xfff34241;
       case "学习": return 0xffffcd28;
@@ -83,12 +85,16 @@ abstract class Ui extends Activity {
   int safeWidth, safeHeight;
   int hingeStart, hingeEnd;
 
+  PanePlan layout;
+
   boolean dual() {
-    return widthDp() >= 660;
+    return layout != null && layout.dual();
   }
 
   int paneWidth() {
-    return dual() ? Math.min(560, (widthDp() - 60) / 2) : Math.min(600, widthDp() - 32);
+    if (layout == null) return widthDp() - 26;
+    int span = dual() ? Math.min(layout.master, layout.detail) : layout.master;
+    return Math.round((span - 2 * layout.inset) / den);
   }
 
   boolean slim() {
@@ -182,10 +188,15 @@ abstract class Ui extends Activity {
               return false;
             });
       }
+      // RippleDrawable may adopt the background inset as padding. Keep the content
+      // spacing independent of the visible pill and its larger hit area.
+      int left = v.getPaddingLeft(), right = v.getPaddingRight();
+      int top = v.getPaddingTop(), bottom = v.getPaddingBottom();
       Drawable base = v.getBackground();
       v.setBackground(
           new RippleDrawable(
               ColorStateList.valueOf(0x248eccff), base, base == null ? box(-1, 14, 0) : null));
+      v.setPadding(left, top, right, bottom);
     }
     return v;
   }
@@ -202,6 +213,7 @@ abstract class Ui extends Activity {
 
   LinearLayout row() {
     LinearLayout l = new LinearLayout(this);
+    l.setBaselineAligned(false);
     l.setGravity(CENTER_VERTICAL);
     return l;
   }
@@ -240,6 +252,39 @@ abstract class Ui extends Activity {
     v.setAutoSizeTextTypeUniformWithConfiguration(
         10, Math.round(size), 1, TypedValue.COMPLEX_UNIT_SP);
     return v;
+  }
+
+  // Measure against this row, not the device width. A narrow reader can be
+  // much smaller than half the display after the hinge and card insets.
+  LinearLayout moneyRow(View description, String amount, int size, int color) {
+    TextView price = number(amount, size, color);
+    price.setGravity(END | CENTER_VERTICAL);
+    price.setEllipsize(null);
+    int maxPx = Math.round(size * getResources().getDisplayMetrics().scaledDensity);
+    // Reserve breathing room for font rounding, fallback glyphs and separators.
+    int natural = (int) Math.ceil(price.getPaint().measureText(amount)) + dp(8);
+    price.setAutoSizeTextTypeUniformWithConfiguration(
+        Math.min(dp(6), maxPx - 1), maxPx, 1, TypedValue.COMPLEX_UNIT_PX);
+    LinearLayout pair = new LinearLayout(this) {
+      @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int available = MeasureSpec.getSize(widthSpec);
+        boolean stack = available < natural + dp(94);
+        setOrientation(stack ? VERTICAL : HORIZONTAL);
+        LinearLayout.LayoutParams words = (LinearLayout.LayoutParams) description.getLayoutParams();
+        words.width = stack ? W : 0;
+        words.weight = stack ? 0 : 1;
+        LinearLayout.LayoutParams value = (LinearLayout.LayoutParams) price.getLayoutParams();
+        value.width = stack ? W : natural;
+        value.leftMargin = stack ? 0 : dp(5);
+        value.topMargin = stack ? dp(3) : 0;
+        super.onMeasure(widthSpec, heightSpec);
+      }
+    };
+    pair.setGravity(CENTER_VERTICAL);
+    pair.setBaselineAligned(false);
+    full(pair, description);
+    pair.addView(price, new LinearLayout.LayoutParams(W, Math.max(dp(24), Math.round(maxPx*1.4f))));
+    return pair;
   }
 
   ImageView icon(String name, int size, int color) {
@@ -305,12 +350,63 @@ abstract class Ui extends Activity {
     return act(v, r);
   }
 
+  // Keep the 48 dp touch box even when the visible pill is smaller.
+  // Gravity centers a font line, which includes its unused descender area.
+  // Center the visible glyphs after Android has selected the final auto-size.
+  TextView opticalCaption(String label, int tint) {
+    TextView v = new TextView(this) {
+      private final Rect ink = new Rect();
+      @Override protected void onDraw(Canvas canvas) {
+        Layout line = getLayout();
+        if (line == null || line.getLineCount() != 1 || line.getEllipsisCount(0) > 0) {
+          super.onDraw(canvas);
+          return;
+        }
+        getPaint().getTextBounds(label, 0, label.length(), ink);
+        float x = getWidth() * .5f - getCompoundPaddingLeft() - line.getLineLeft(0) - ink.exactCenterX();
+        float y = getHeight() * .5f - getBaseline() - ink.exactCenterY();
+        int save = canvas.save();
+        canvas.translate(x, y);
+        super.onDraw(canvas);
+        canvas.restoreToCount(save);
+      }
+    };
+    v.setText(label);
+    v.setGravity(CENTER);
+    v.setTextColor(tint);
+    v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    v.setIncludeFontPadding(false);
+    v.setMaxLines(1);
+    v.setFontFeatureSettings("tnum");
+    v.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP);
+    return v;
+  }
+
+  LinearLayout toolbarAction(String glyph, String label, Runnable action) {
+    LinearLayout cell = row();
+    cell.setGravity(CENTER);
+    cell.setBackground(new InsetDrawable(box(SELECTED, 18, 0), 0, dp(6), 0, dp(6)));
+    pad(cell, 10, 0);
+    if (!glyph.isEmpty()) {
+      add(cell, icon(glyph, 16, SKY), 16, 16);
+      space(cell, 5);
+    } else {
+      cell.setBackground(new InsetDrawable(box(FIELD, 18, 0), 0, dp(6), 0, dp(6)));
+      pad(cell, 14, 0);
+    }
+    TextView caption = opticalCaption(label, SKY);
+    caption.setGravity(CENTER);
+    add(cell, caption, label.length() > 2 ? 60 : 32, 28);
+    cell.setContentDescription(label);
+    return act(cell, action);
+  }
+
   TextView chip(String t, boolean active, Runnable r) {
-    TextView v = one(t, 13, active ? SKY : SUB, active);
+    TextView v = one(t, 14, active ? SKY : 0xffc4d3df, true);
     v.setGravity(CENTER);
     v.setMinHeight(dp(38));
-    v.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
-    pad(v, slim() ? 5 : 10, 6);
+    v.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP);
+    pad(v, slim() ? 5 : 9, 0);
     v.setBackground(box(active ? SELECTED : FIELD, 20, 0));
     return act(v, r);
   }
@@ -449,6 +545,11 @@ abstract class Ui extends Activity {
   // Secondary panels own a separate window so an open editor keeps its input and focus.
   Dialog showPanel(
       String title, View body, View search, String positive, Runnable submit, boolean secondary) {
+    return showPanel(title, body, search, positive, submit, secondary, null);
+  }
+
+  Dialog showPanel(String title, View body, View search, String positive, Runnable submit,
+      boolean secondary, View footer) {
     if (secondary) closePicker();
     else dismiss();
     Dialog d = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
@@ -508,6 +609,7 @@ abstract class Ui extends Activity {
       scroll.addView(body, new FrameLayout.LayoutParams(W, H));
       frame.addView(scroll, new LinearLayout.LayoutParams(W, H, 1));
     }
+    if (footer != null) full(frame, footer);
     if (positive != null) {
       space(frame, 10);
       full(frame, button(positive, true, submit));
@@ -556,12 +658,10 @@ abstract class Ui extends Activity {
     WindowManager.LayoutParams p = w.getAttributes();
     p.gravity = center ? CENTER : BOTTOM | CENTER_HORIZONTAL;
     p.y = center ? 0 : dp(6);
-    p.width = dp(Math.max(1, Math.min(center ? 506 : 540, widthDp() - (center ? 52 : 10))));
-    p.x = 0;
-    if (dual() && hingeEnd > 0) {
-      p.width = Math.min(p.width, hingeStart - dp(20));
-      p.x = (hingeStart - dp(widthDp())) / 2;
-    }
+    int width = dp(widthDp());
+    PanePlan plan = layout == null ? new PanePlan(width, den, 0, 0) : layout;
+    p.width = plan.sheetWidth(width, den);
+    p.x = plan.sheetOffset(width);
     p.height = H;
     w.setAttributes(p);
   }
@@ -606,14 +706,7 @@ abstract class Ui extends Activity {
       space(text, 4);
       full(text, one(subtitle, 13, selected ? 0xffa7d9ff : SUB, false));
     }
-    grow(line, text, H);
-    if (value != null) {
-      space(line, 5);
-      TextView balance = number(value, 15, TEXT);
-      balance.setGravity(END | CENTER_VERTICAL);
-      int len = Math.min(147, Math.max(68, value.length() * 9));
-      add(line, balance, Math.min(len, Math.max(64, (widthDp() - 65) / 3)), 30);
-    }
+    grow(line, value == null ? text : moneyRow(text, value, 15, TEXT), H);
     space(line, 8);
     ImageView check = icon("check", 21, Color.WHITE);
     check.setBackground(box(ACTION, 12, 0));
@@ -646,15 +739,31 @@ abstract class Ui extends Activity {
 
   void columns(
       LinearLayout out, int n, int count, java.util.function.IntFunction<View> f, int height) {
-    if (widthDp() < 310 || getResources().getConfiguration().fontScale > 1.35f) n = Math.min(n, 3);
-    for (int i = 0; i < count; i += n) {
-      LinearLayout l = row();
-      for (int j = 0; j < n; j++) {
-        if (j > 0) space(l, 6);
-        grow(l, i + j < count ? f.apply(i + j) : new Space(this), height);
+    // Measure the live panel. A picker may stay open across a fold or split-screen drag.
+    LinearLayout grid = new LinearLayout(this) {
+      int last = -1;
+      @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int available = View.MeasureSpec.getSize(widthSpec);
+        float scale = Math.max(1f, getResources().getConfiguration().fontScale);
+        int minCell = n == 3 ? 93 : n == 4 ? 62 : 50;
+        int cols = Math.max(1, Math.min(n, (available + dp(6)) / Math.max(1, dp(minCell * scale + 6))));
+        if (cols != last) {
+          last = cols;
+          removeAllViews();
+          for (int i = 0; i < count; i += cols) {
+            LinearLayout line = row();
+            for (int j = 0; j < cols; j++) {
+              if (j > 0) space(line, 6);
+              grow(line, i + j < count ? f.apply(i + j) : new Space(Ui.this), height);
+            }
+            full(this, line);
+            if (i + cols < count) space(this, 7);
+          }
+        }
+        super.onMeasure(widthSpec, heightSpec);
       }
-      full(out, l);
-      if (i + n < count) space(out, 7);
-    }
+    };
+    grid.setOrientation(LinearLayout.VERTICAL);
+    full(out, grid);
   }
 }

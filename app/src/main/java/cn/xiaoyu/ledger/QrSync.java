@@ -55,6 +55,13 @@ final class QrSync {
     }
   }
 
+  void resize() {
+    if (active == null || active.box.getChildCount() == 0) return;
+    View preview = active.box.getChildAt(0);
+    int size = a.dp(active.size());
+    preview.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+  }
+
   void pause() {
     if (active != null) active.pause();
   }
@@ -76,7 +83,9 @@ final class QrSync {
     }
 
     int size() {
-      return Math.min(365, Math.max(192, Math.min(a.widthDp() - 50, a.safeHeight - 255)));
+      int width = a.layout == null ? a.widthDp() - 10
+          : Math.round(a.layout.sheetWidth(a.dp(a.widthDp()), a.den) / a.den);
+      return Math.max(1, Math.min(width - 34, Math.min(365, Math.max(192, a.safeHeight - 255))));
     }
 
     void open(String name) {
@@ -133,7 +142,7 @@ final class QrSync {
     }
 
     void show() {
-      a.add(box, image, W, size());
+      a.add(box, image, size(), size());
       a.add(box, status, W, 38);
       if (codes.length > 1) {
         LinearLayout r = a.row();
@@ -260,7 +269,7 @@ final class QrSync {
       FrameLayout square = new FrameLayout(a);
       square.setBackgroundColor(Color.BLACK);
       square.addView(view, new FrameLayout.LayoutParams(W, W));
-      a.add(box, square, Math.min(size(), a.widthDp() - 52), size());
+      a.add(box, square, size(), size());
       status.setText("将二维码完整放入画面");
       a.add(box, status, W, 48);
       a.hint(box, "只在本机识别，不保存画面。多张码可乱序扫描，重复的会自动跳过。");

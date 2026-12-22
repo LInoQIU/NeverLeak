@@ -22,6 +22,7 @@ abstract class Session extends Ui {
   int page, offset;
   YearMonth month = YearMonth.now();
   LocalDate day = LocalDate.now();
+  String onDay = "";
   String filter = "", kind = "", category = "", query = "", metric = "out";
   boolean literal, all, loaded, saving, foreground, locked, authenticating, started;
   JSONObject data;
@@ -69,13 +70,22 @@ abstract class Session extends Ui {
     secure(getWindow());
     root = new FrameLayout(this);
     root.setBackgroundColor(BG);
-    if (Build.VERSION.SDK_INT >= 35) {
+    if (Build.VERSION.SDK_INT >= 30) {
+      // Draw only the backdrop behind bars and cutouts. Child coordinates stay inset-safe.
+      Window window = getWindow();
+      window.setDecorFitsSystemWindows(false);
+      WindowManager.LayoutParams attrs = window.getAttributes();
+      attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+      window.setAttributes(attrs);
+      window.setStatusBarColor(Color.TRANSPARENT);
+      window.setNavigationBarColor(Color.TRANSPARENT);
       root.setOnApplyWindowInsetsListener(
           (v, insets) -> {
             Insets i =
                 insets.getInsets(
                     WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout()
+                        | WindowInsets.Type.mandatorySystemGestures()
                         | WindowInsets.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
             return WindowInsets.CONSUMED;
@@ -104,7 +114,7 @@ abstract class Session extends Ui {
   void resumeBook() {
     LocalDate now = LocalDate.now();
     if (!day.equals(now)) {
-      if (month.equals(YearMonth.from(day))) month = YearMonth.from(now);
+      if (onDay.isEmpty() && month.equals(YearMonth.from(day))) month = YearMonth.from(now);
       day = now;
       if (loaded) refresh(false);
     }
@@ -170,7 +180,11 @@ abstract class Session extends Ui {
       add(box, txt("NeverLeak已锁定", 21, TEXT, true), H, H);
       space(box, 22);
       add(box, button("验证身份", true, () -> authenticate(this::unlock)), 220, H);
-      d.setContentView(box);
+      ScrollView shieldScroll = new ScrollView(this);
+      shieldScroll.setBackgroundColor(BG);
+      shieldScroll.setFillViewport(true);
+      shieldScroll.addView(box, new FrameLayout.LayoutParams(W, H));
+      d.setContentView(shieldScroll);
       secure(d.getWindow());
       d.show();
     }
@@ -410,6 +424,9 @@ abstract class Session extends Ui {
         "view",
         "month",
         month.toString(),
+        "onDay", page == 1 ? onDay : "",
+        "daily", page == 2,
+        "groups", page == 1,
         "filter",
         filter,
         "q",
@@ -426,7 +443,7 @@ abstract class Session extends Ui {
         "offset",
         offset,
         "limit",
-        page == 1 ? 40 : 5);
+        page == 1 ? 40 : page == 0 ? 24 : 5);
   }
 
   void refresh(boolean animate) {
@@ -459,7 +476,7 @@ abstract class Session extends Ui {
   }
 
   void reset() {
-    query = kind = category = filter = "";
+    onDay = query = kind = category = filter = "";
     literal = false;
     offset = 0;
     all = false;

@@ -64,7 +64,7 @@ pub(super) fn choices(q: &V) -> V {
         }
         let mut total = 0;
         for word in &words {
-            let mut score = rank(word, item.name);
+            let mut score = rank(word, if item.name=="AI服务" {"ai服务"}else{item.name});
             for (i, alias) in item.keys.iter().enumerate() {
                 // Pinyin and initials are only used for category lookup.
                 if i < 2 && (word.len() < 2 || !word.is_ascii()) {

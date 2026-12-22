@@ -464,11 +464,11 @@ fn catalog_every_term_and_roundtrip() {
             assert!(search::Query::new(term,false,false).hit(&b,row,"").is_some(),"{cat} {term}");
         }
     }
-    assert_eq!(entries,367);
-    assert_eq!(aliases,1368);
+    assert_eq!(entries,397);
+    assert_eq!(aliases,2022);
     let restored=Book::decode(&bytes(&b).unwrap()).unwrap();
     assert_eq!(view(&b),view(&restored));
-    assert_eq!(view(&b)["categories"].as_array().unwrap().len(),10);
+    assert_eq!(view(&b)["categories"].as_array().unwrap().len(),12);
     assert_eq!(view(&merge(&b,&legacy())),view(&b));
 }
 #[test]
@@ -572,3 +572,44 @@ fn picker_names_and_romanization_round_trip() {
         }
     }
 }
+
+#[test]
+fn multi_detail_filter_sync_and_delete() {
+    let mut b=legacy();
+    let multi="餐饮·早餐、零食、饮品";
+    categorized(&mut b,"triple","out",multi,"");
+    categorized(&mut b,"other","out","餐饮·晚餐","");
+    categorized(&mut b,"salary","in","工资·底薪、提成","");
+    let restored=Book::decode(&bytes(&b).unwrap()).unwrap();
+    let b=merge(&restored,&legacy());
+    assert_eq!(view(&b)["exp"],2950);
+    assert_eq!(view(&b)["inc"],850);
+    for cat in ["餐饮·零食","餐饮·饮品、零食","餐饮·早餐、饮品、零食","餐饮·外卖、零食"] {
+        let v=b.view(&json!({"month":"2024-03","category":cat})).unwrap();
+        assert_eq!(v["matches"],1);
+        assert_eq!(v["expense"],850);
+        assert_eq!(v["rows"][0]["cat"],multi);
+    }
+    assert_eq!(find_rows(&b,"小卖部")["matches"],1);
+    assert_eq!(find_rows(&b,"小卖部 早饭")["matches"],1);
+    assert_eq!(find_rows(&b,"小卖部")["related"],1);
+    assert_eq!(b.view(&json!({"month":"2024-03","q":"小卖部","literal":true})).unwrap()["matches"],0);
+    let mut e=batch_engine(&b);
+    let mut q=json!({"month":"2024-03","category":"餐饮·早餐、零食","ids":[],"count":1,"inverse":true});
+    batch_prepare(&mut e,&mut q);
+    let after=Book::decode(&e.exec(&q,&[]).unwrap()).unwrap();
+    assert_eq!(view(&after)["exp"],2100);
+    assert_eq!(view(&after)["rowCount"],3);
+}
+#[test]
+fn multi_reject_malformed() {
+    for c in ["餐饮·零食、零食","餐饮·早餐、午餐、晚餐、外卖","餐饮·零食、","餐饮·零食、打车","餐饮·、午餐","餐饮·早餐、、午餐"] {
+        assert!(!search::valid("out",c));
+    }
+    assert_eq!(picker::choices(&json!({"kind":"out","q":"小卖部"}))["items"][0][2],"零食");
+}
+mod quarter;
+mod associations;
+mod funding;
+
+mod digital;

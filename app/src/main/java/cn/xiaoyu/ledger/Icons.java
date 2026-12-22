@@ -57,6 +57,10 @@ class Icons {
         return R.drawable.g_23;
       case "star":
         return R.drawable.g_24;
+      case "数字服务":
+        return R.drawable.digital_chip;
+      case "校园":
+        return R.drawable.campus_cap;
       case "餐饮":
         return R.drawable.g_25;
       case "交通":

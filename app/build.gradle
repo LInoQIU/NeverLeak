@@ -6,8 +6,8 @@ android {
         applicationId 'cn.xiaoyu.ledger'
         minSdk 26
         targetSdk 35
-        versionCode 35
-        versionName '1.1.0'
+        versionCode 44
+        versionName '1.1.1'
     }
     packaging { jniLibs { useLegacyPackaging = true } }
 }

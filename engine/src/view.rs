@@ -1,4 +1,32 @@
 use super::*;
+// Book-wide cash flow and account movement are distinct when a transfer is selected.
+#[derive(Default, Clone, Copy, Serialize)]
+struct Totals {
+    count: usize,
+    expense: i64,
+    income: i64,
+    moves: usize,
+    transfer: i64,
+    net: i64,
+    change: i64,
+}
+
+impl Totals {
+    fn record(&mut self, row: &Row, account: &str) {
+        self.count += 1;
+        match row.kind.as_str() {
+            "out" => self.expense += row.value,
+            "in" => self.income += row.value,
+            _ => {
+                self.moves += 1;
+                self.transfer += row.value;
+            }
+        }
+        self.net = self.income - self.expense;
+        self.change += row.net(account);
+    }
+}
+
 impl Row {
     pub(super) fn involves(&self, id: &str) -> bool {
         id.is_empty() || self.a == id || self.b == id
@@ -27,6 +55,10 @@ impl Book {
         let search = search::Query::new(s(q,"q"), q["literal"]==true, self.hidden);
         let mut related = 0usize;
         let all = q["all"] == true;
+        let on_day = s(q, "onDay");
+        ok(on_day.is_empty() || (!all && valid_date(on_day) && on_day.starts_with(month)),
+           "单日筛选与月份不符")?;
+        let mut daily = (q["daily"] == true).then(|| [Totals::default(); 31]);
         let offset = q["offset"].as_u64().unwrap_or(0).min(250000) as usize;
         let limit = q["limit"].as_u64().unwrap_or(50).min(100) as usize;
         let mut balance: Map<&str, i64> = self.accounts().map(|(id, _, a)| (id, a.base)).collect();
@@ -67,7 +99,9 @@ impl Book {
                 start += sign
             }
             if m == month {
-                delta[r.day[8..].parse::<usize>().unwrap_or(1) - 1] += sign;
+                let day = r.day[8..].parse::<usize>().unwrap_or(1) - 1;
+                delta[day] += sign;
+                if let Some(ref mut list) = daily { list[day].record(r, ""); }
                 if sign < 0 {
                     exp += v
                 } else if sign > 0 {
@@ -82,9 +116,10 @@ impl Book {
                 history[5 - ago as usize][usize::from(sign > 0)] += v
             }
             if (!all && m != month)
+                || (!on_day.is_empty() && r.day != on_day)
                 || !r.involves(id)
                 || !ty.is_empty() && ty != r.kind
-                || !cat.is_empty() && cat != r.cat && cat != search::parent(&r.cat)
+                || !search::matches(cat, &r.cat)
             {
                 continue;
             }
@@ -106,22 +141,32 @@ impl Book {
                 ok(id_ok(id) && marks.insert(id), "流水编号异常")?;
             }
             let inverse = q["inverse"].as_bool().ok_or("请选择流水")?;
-            let mut moves = 0;
+            let mut totals = Totals::default();
+            let only_totals = q["op"] == "batchTotals";
+            let by_day = only_totals && q["byDay"] == true;
+            let mut grouped: Map<&str, Totals> = Map::new();
             let mut digest = Sha256::new();
             // Different searches can intentionally resolve to identical record IDs.
-            digest.update(bytes(&(month, id, ty, cat, all, s(q,"q"), q["literal"]==true, inverse))?);
+            digest.update(bytes(&(month, on_day, id, ty, cat, all, s(q,"q"), q["literal"]==true, inverse))?);
             let mut associated=0;
-            for (id, node, row, inferred) in chosen {
-                if marks.remove(id) != inverse {
+            for (row_id, node, row, inferred) in chosen {
+                if marks.remove(row_id) != inverse {
                     associated+=usize::from(inferred);
-                    keys.push(format!("r/{id}"));
-                    moves += usize::from(row.kind == "move");
+                    totals.record(row, id);
+                    if by_day { grouped.entry(&row.day).or_default().record(row, id); }
+                    if only_totals { continue; }
+                    keys.push(format!("r/{row_id}"));
                     digest.update(node.rev.as_bytes());
                 }
             }
-            ok(marks.is_empty() && !keys.is_empty() && q["count"].as_u64() == Some(keys.len() as u64),
+            ok(marks.is_empty() && totals.count > 0 && q["count"].as_u64() == Some(totals.count as u64),
                "流水或筛选范围已变化，请重新选择")?;
-            return Ok(json!({"related":associated,"moves":moves, "proof":format!("{:x}",digest.finalize())}));
+            if by_day {
+                let days: Vec<_> = grouped.into_iter().rev().collect();
+                return Ok(json!({"days": days, "totals": totals}));
+            }
+            if only_totals { return Ok(json!(totals)); }
+            return Ok(json!({"totals":totals,"related":associated,"moves":totals.moves, "proof":format!("{:x}",digest.finalize())}));
         }
         // The overview needs only a few of the most recent rows. Partition
         // before sorting so a large history is not fully sorted for every tab.
@@ -131,11 +176,22 @@ impl Book {
             chosen.select_nth_unstable_by(end, |(k, a, x, _), (h, b, y, _)| {
                 (&y.day, b.order, h).cmp(&(&x.day, a.order, k))
             });
-            chosen.truncate(end);
         }
-        chosen.sort_unstable_by(|(k, a, x, _), (h, b, y, _)| {
+        chosen[..end].sort_unstable_by(|(k, a, x, _), (h, b, y, _)| {
             (&y.day, b.order, h).cmp(&(&x.day, a.order, k))
         });
+        // Group only dates displayed on this page, but include every matching row
+        // on those dates, including the part before or after a page boundary.
+        let mut groups: Map<&str, Totals> = Map::new();
+        if q["groups"] == true && offset < end {
+            for (_, _, row, _) in &chosen[offset..end] {
+                groups.entry(&row.day).or_default();
+            }
+            for (_, _, row, _) in &chosen {
+                if let Some(total) = groups.get_mut(row.day.as_str()) { total.record(row, id); }
+            }
+        }
+        chosen.truncate(end);
         let rows: Vec<V> = chosen
             .iter()
             .skip(offset)
@@ -175,7 +231,7 @@ impl Book {
         Ok(
             json!({"hidden":self.hidden,"total":balance.values().sum::<i64>(),"accounts":accounts,
    "budget":budget,"exp":exp,"inc":inc,"surplus":inc-exp,"categories":breakdown,"history":history,
-   "curve":curve,"opening":start,"rows":rows,"matches":matches,"net":net,"income":income,"expense":expense,
+   "groups":groups,"daily":daily,"curve":curve,"opening":start,"rows":rows,"matches":matches,"net":net,"income":income,"expense":expense,
    "rowCount":self.rows().count(),"related":related,"catalog":search::catalog(),"outCats":OUT,"inCats":IN}),
         )
     }

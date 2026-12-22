@@ -150,91 +150,113 @@ abstract class Forms extends Session {
     refresh(true);
   }
 
+  static final int FIRST_YEAR = 1900, LAST_YEAR = 2099;
+
+  void chooseMonth(YearMonth value, boolean everything) {
+    onDay = "";
+    month = value;
+    all = everything;
+    offset = 0;
+    dismiss();
+    refresh(true);
+  }
+
   void monthPicker() {
-    LinearLayout layout = col(), top = row(), months = col();
-    int[] y = {month.getYear()};
-    TextView title = txt("", 18, TEXT, true);
-    title.setGravity(CENTER);
-    Runnable draw =
-        () -> {
-          title.setText(y[0] + " 年");
-          months.removeAllViews();
-          columns(
-              months,
-              3,
-              12,
-              i -> {
-                YearMonth m = YearMonth.of(y[0], i + 1);
-                TextView item =
-                    chip(
-                        (i + 1) + " 月",
-                        !all && month.equals(m),
-                        () -> {
-                          month = m;
-                          all = false;
-                          offset = 0;
-                          dismiss();
-                          refresh(true);
-                        });
-                if (m.isAfter(YearMonth.now())) {
-                  item.setEnabled(false);
-                  item.setAlpha(.28f);
-                }
-                return item;
-              },
-              44);
-        };
-    add(
-        top,
-        control(
-            "left",
-            "上一年",
-            () -> {
-              if (y[0] > 1900) {
-                y[0]--;
-                draw.run();
-              }
-            }),
-        40,
-        40);
-    grow(top, title, 46);
-    add(
-        top,
-        control(
-            "right",
-            "下一年",
-            () -> {
-              if (y[0] < day.getYear()) {
-                y[0]++;
-                draw.run();
-              }
-            }),
-        40,
-        40);
-    if (page == 1) {
-      add(layout, chip("全部日期", all, () -> {
-        all = true;
-        offset = 0;
-        dismiss();
-        refresh(true);
-      }), W, 46);
-      space(layout, 9);
+    LinearLayout layout = col(), top = row(), grid = col();
+    class CalendarPanel {
+      int year = Math.max(FIRST_YEAR, Math.min(LAST_YEAR, month.getYear()));
+      boolean years;
+      int yearPage;
+      final TextView title = chip("", false, () -> { years = !years; yearPage = FIRST_YEAR + (year - FIRST_YEAR) / 20 * 20; draw(); });
+      final ImageView left = control("left", "上一年", () -> step(-1));
+      final ImageView right = control("right", "下一年", () -> step(1));
+
+      int start() { return yearPage; }
+      boolean can(int d) {
+        return years ? (d < 0 ? start() > FIRST_YEAR : start() + 20 <= LAST_YEAR)
+                     : (d < 0 ? year > FIRST_YEAR : year < LAST_YEAR);
+      }
+      void step(int d) {
+        if (!can(d)) return;
+        if (years) yearPage += d * 20;
+        else year += d;
+        draw();
+      }
+      void arrow(ImageView icon, int d) {
+        boolean enabled = can(d);
+        icon.setEnabled(enabled);
+        icon.setClickable(enabled);
+        icon.setAlpha(enabled ? 1f : .28f);
+        icon.setBackground(box(FIELD, 24, 0));
+        icon.setContentDescription((d < 0 ? "上" : "下") + (years ? "一组年份" : "一年"));
+      }
+      TextView cell(String text, boolean selected, boolean current, Runnable click) {
+        TextView item = chip(text, selected, click);
+        item.setSelected(selected);
+        item.setTextColor(selected ? Color.WHITE : current ? SKY : TEXT);
+        item.setBackground(box(selected ? 0xff216da6 : FIELD, 15,
+            selected ? alpha(SKY, 144) : current ? alpha(SKY, 160) : 0));
+        return item;
+      }
+      void draw() {
+        arrow(left, -1);
+        arrow(right, 1);
+        title.setText(years ? start() + " – " + (start() + 19) : year + " 年");
+        android.graphics.drawable.Drawable arrow = getDrawable(Icons.get("down")).mutate();
+        arrow.setTint(SKY);
+        arrow.setBounds(0, 0, dp(16), dp(16));
+        title.setCompoundDrawables(null, null, years ? null : arrow, null);
+        title.setPadding(dp(years ? 8 : 24), 0, dp(8), 0);
+        title.setContentDescription(years ? "返回月份" : year + " 年，选择年份");
+        title.setTextColor(SKY);
+        title.setBackground(box(alpha(BLUE, 24), 22, 0));
+        title.setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        YearMonth now = YearMonth.now();
+        boolean exact = page != 1 || (!all && onDay.isEmpty());
+        grid.removeAllViews();
+        if (years) {
+          int base = start();
+          columns(grid, 4, 20, i -> {
+            int y = base + i;
+            return cell(Integer.toString(y), y == year, y == now.getYear(),
+                () -> { year = y; years = false; draw(); });
+          }, 46);
+        } else {
+          int shown = year;
+          columns(grid, 3, 12, i -> {
+            YearMonth m = YearMonth.of(shown, i + 1);
+            TextView v = cell((i + 1) + " 月", exact && m.equals(month), m.equals(now),
+                () -> chooseMonth(m, false));
+            v.setContentDescription(shown + " 年 " + (i + 1) + " 月" + (m.equals(now) ? "，本月" : ""));
+            return v;
+          }, 48);
+        }
+      }
     }
+    CalendarPanel c = new CalendarPanel();
+    space(layout, 6);
+    add(top, c.left, 46, 46);
+    space(top, 12);
+    grow(top, c.title, 46);
+    space(top, 12);
+    add(top, c.right, 46, 46);
     full(layout, top);
-    space(layout, 12);
-    full(layout, months);
-    draw.run();
-    panel(
-        page == 1 ? "日期范围" : "选择月份",
-        layout,
-        "回到本月",
-        () -> {
-          month = YearMonth.now();
-          all = false;
-          offset = 0;
-          dismiss();
-          refresh(true);
-        });
+    space(layout, 14);
+    full(layout, grid);
+    c.draw();
+    LinearLayout footer = col();
+    space(footer, 14);
+    divider(footer);
+    space(footer, 12);
+    LinearLayout shortcuts = row();
+    if (page == 1) {
+      grow(shortcuts, chip("全部日期", all, () -> chooseMonth(month, true)), 48);
+      space(shortcuts, 10);
+    }
+    grow(shortcuts, button("回到本月", true, () -> chooseMonth(YearMonth.now(), false)), 48);
+    full(footer, shortcuts);
+    space(footer, 4);
+    showPanel(page == 1 ? "日期范围" : "选择月份", layout, null, null, null, false, footer);
   }
 
   void budget() {
@@ -433,6 +455,7 @@ abstract class Forms extends Session {
               () -> {
                 if (fresh) {
                   reset();
+                  onDay = "";
                   month = YearMonth.from(LocalDate.parse(start));
                   if (page != 3) page = 0;
                 }
@@ -465,7 +488,17 @@ abstract class Forms extends Session {
     return pos < 0 ? key : key.substring(0, pos);
   }
 
-  // Both the form and the history filter commit a choice only on the second tap.
+  static List<String> detailsOf(String key) {
+    int pos = key.indexOf('·');
+    return pos < 0 ? Collections.emptyList() : Arrays.asList(key.substring(pos + 1).split("、"));
+  }
+
+  static boolean matchesCategory(String filter, String value) {
+    return filter.isEmpty() || filter.equals(parentCat(value)) ||
+        (parentCat(filter).equals(parentCat(value)) &&
+         !Collections.disjoint(detailsOf(filter), detailsOf(value)));
+  }
+
   LinearLayout categoryHeading(String title, Runnable search) {
     LinearLayout line = row();
     grow(line, one(title, 13, SUB, true), 42);
@@ -481,7 +514,7 @@ abstract class Forms extends Session {
   void categoryGrid(LinearLayout host, String type, String selected,
                     java.util.function.Consumer<String> choose) {
     JSONArray groups = data.optJSONArray(type + "Cats");
-    columns(host, 5, groups.length(), i -> {
+    columns(host, 4, groups.length(), i -> {
       String group = groups.optString(i);
       boolean active = group.equals(parentCat(selected));
       int tint = colorFor(type, group);
@@ -524,6 +557,12 @@ abstract class Forms extends Session {
     list.setDivider(null);
     list.setSelector(android.R.color.transparent);
     list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    LinearLayout head = col();
+    full(head, searchBar);
+    TextView summary = number("", 13, SKY);
+    summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    pad(summary, 4, 0);
+    add(head, summary, W, 34);
     class Results extends BaseAdapter {
       final ArrayList<java.util.function.Supplier<View>> lines = new ArrayList<>();
       int generation;
@@ -541,21 +580,58 @@ abstract class Forms extends Session {
         pad(message, 10, 30);
         return message;
       }
-      void commit(String key) {
-        if (picker != window || !window.isShowing() || lines.isEmpty()) return;
-        tap();
+      // Draft stays private until Done. Searching, scrolling or closing cannot
+      // mutate the editor or the active ledger filter.
+      String root = group.isEmpty() || group.equals(parentCat(current)) ? parentCat(current) : "";
+      final Set<String> chosen = new TreeSet<>();
+      Results() { if (!root.isEmpty()) chosen.addAll(detailsOf(current)); }
+      String key() {
+        return chosen.isEmpty() ? root : root + "·" + String.join("、", chosen);
+      }
+      boolean marked(String option) {
+        return root.equals(parentCat(option)) && (option.equals(root)
+            ? chosen.isEmpty() : chosen.contains(option.substring(option.indexOf('·')+1)));
+      }
+      void updateSummary() {
+        summary.setText(root.isEmpty() ? "同一大类下最多选 3 项" : chosen.isEmpty()
+            ? (filtering ? "全部" + root : root + " · 不细分")
+            : root + "   " + chosen.size() + "/3   " + String.join("、", chosen).replace("AI服务", "AI 服务"));
+      }
+      void confirmChoice() {
+        if (picker != window || !window.isShowing()) return;
+        if (root.isEmpty()) { note("请选择分类"); return; }
+        String choice = key();
         closePicker();
-        done.accept(key);
+        done.accept(choice);
+      }
+      void commit(String option) {
+        if (picker != window || !window.isShowing() || lines.isEmpty()) return;
+        String target = parentCat(option);
+        if (!root.equals(target)) {
+          chosen.clear();
+          root = target;
+        }
+        if (target.equals(option)) chosen.clear();
+        else {
+          String name = option.substring(option.indexOf('·') + 1);
+          if (!chosen.remove(name)) {
+            if (chosen.size() == 3) { note("最多选择 3 项，请先取消一项"); return; }
+            chosen.add(name);
+          }
+        }
+        tap();
+        updateSummary();
+        notifyDataSetChanged();
       }
       View result(JSONArray item, boolean browsing) {
         String root = item.optString(0), section = item.optString(1), name = item.optString(2);
         boolean whole = section.equals("-");
         String key = whole ? root : root + "·" + name;
-        String title = whole ? (filtering ? "全部" + root : "不细分 · " + root) : name;
+        String title = whole ? (filtering ? "全部" + root : "不细分 · " + root) : name.replace("AI服务", "AI 服务");
         String sub = whole ? (filtering ? "包括未细分和所有细分" : "仅记录大类")
             : root + " · " + section;
         return act(option(root, colorFor(type, root), title, browsing ? "" : sub,
-                          null, current.equals(key)), () -> commit(key));
+                          null, marked(key)), () -> commit(key));
       }
       void display(JSONArray items, boolean browsing) {
         lines.clear();
@@ -574,12 +650,12 @@ abstract class Forms extends Session {
           lines.add(() -> {
             LinearLayout part = col();
             label(part, section);
-            int n = widthDp() < 340 || getResources().getConfiguration().fontScale > 1.12f ? 2 : 3;
+            int n = group.equals("数字服务") && size % 2 == 0 ? (paneWidth() >= 420 ? 4 : 2) : 3;
             columns(part, n, size, index -> {
               String name = items.optJSONArray(start + index).optString(2);
               String key = group + "·" + name;
-              boolean active = current.equals(key);
-              TextView v = chip(name, active, () -> commit(key));
+              boolean active = marked(key);
+              TextView v = chip(name.equals("AI服务") ? "AI 服务" : name, active, () -> commit(key));
               v.setSelected(active);
               pad(v, 4, 4);
               if (active) {
@@ -606,7 +682,7 @@ abstract class Forms extends Session {
           lines.add(() -> {
             LinearLayout roots = col();
             label(roots, direction + "分类");
-            categoryGrid(roots, type, current, key -> pickDetail(type, key, current, filtering, done));
+            categoryGrid(roots, type, key(), target -> pickDetail(type, target, key(), filtering, done));
             return roots;
           });
           notifyDataSetChanged();
@@ -647,7 +723,8 @@ abstract class Forms extends Session {
       return true;
     });
     results.window = showPanel(group.isEmpty() ? "搜索" + direction + "分类" : group + "细分",
-                               list, searchBar, null, null, true);
+                               list, head, "完成", results::confirmChoice, true);
+    results.updateSummary();
     results.search("");
     if (group.isEmpty()) focus(field);
   }
@@ -684,10 +761,11 @@ abstract class Forms extends Session {
     }
 
     String when() {
-      if (copy || all || page == 3 || month.equals(YearMonth.now()))
+      if (!copy && !onDay.isEmpty() && !LocalDate.parse(onDay).isAfter(LocalDate.now())) return onDay;
+      if (copy || all || page == 3 || !month.isBefore(YearMonth.now()))
         return LocalDate.now().toString();
       String start = byId.get(from).optString("start");
-      return start.startsWith(month.toString()) ? start : month.atDay(1).toString();
+      return start.compareTo(month.atDay(1).toString()) > 0 ? start : month.atDay(1).toString();
     }
 
     void show() {
@@ -789,11 +867,12 @@ abstract class Forms extends Session {
         space(detail, 10);
         String choice = cat.isEmpty() ? "未选择" : cat.contains("·")
             ? cat.substring(cat.indexOf('·') + 1) : cat + " · 不细分";
-        TextView selected = one(choice, 14, cat.isEmpty() ? DIM : TEXT, !cat.isEmpty());
+        TextView selected = txt(choice.replace("AI服务","AI 服务"), 14, cat.isEmpty() ? DIM : TEXT, !cat.isEmpty());
         selected.setGravity(END | CENTER_VERTICAL);
         selected.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        grow(detail, selected, 46);
-        full(categories, detail);
+        selected.setMinHeight(dp(46));
+        grow(detail, selected, H);
+        full(categories, act(detail, () -> chooseDetail(parentCat(cat))));
         selector("账户", true);
       }
     }
@@ -882,13 +961,14 @@ abstract class Forms extends Session {
           editMode ? "已更新" : "已记账 · " + when,
           () -> {
             Vault.prefs(Forms.this).edit().putString("recent", from).apply();
+            if (!onDay.isEmpty()) onDay = when;
             month = YearMonth.from(LocalDate.parse(when));
             offset = 0;
             budgetAlert = type.equals("out");
             if (page == 1
                 && (!query.isEmpty()
                     || !kind.isEmpty() && !kind.equals(type)
-                    || !category.isEmpty() && !category.equals(cat) && !category.equals(parentCat(cat))
+                    || !matchesCategory(category, cat)
                     || !filter.isEmpty()
                         && !filter.equals(from)
                         && !(type.equals("move") && filter.equals(to)))) reset();

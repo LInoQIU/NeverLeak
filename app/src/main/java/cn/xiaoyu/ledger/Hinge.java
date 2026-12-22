@@ -15,6 +15,14 @@ final class Hinge {
   private final Consumer<Object> listener;
   private Object component;
   private Class<?> api;
+  private Rect vertical;
+
+  void place() {
+    if (vertical == null) return;
+    int[] origin = new int[2];
+    a.app.getLocationInWindow(origin);
+    a.setHinge(vertical.left - origin[0], vertical.right - origin[0]);
+  }
 
   Hinge(MainActivity host) {
     a = host;
@@ -60,13 +68,14 @@ final class Hinge {
         Rect r = (Rect) f.getMethod("getBounds").invoke(feature);
         boolean half = ((Integer) f.getMethod("getState").invoke(feature)) == 2;
         if (r.height() > r.width() && (r.width() > 0 || half)) {
-          int x = a.root.getPaddingLeft();
-          a.setHinge(r.left - x, r.right - x);
+          vertical = new Rect(r);
+          place();
           return;
         }
       }
     } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
     }
+    vertical = null;
     a.setHinge(0, 0);
   }
 }

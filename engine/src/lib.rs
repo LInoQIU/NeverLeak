@@ -8,8 +8,8 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set};
 type Res<T> = Result<T, String>;
 const LIMIT: i64 = 999_999_999_999;
 const MAX_FILE: usize = 48 * 1024 * 1024;
-const OUT: [&str; 10] = [
-    "餐饮", "交通", "购物", "居家", "娱乐", "健康", "学习", "人情", "旅行", "其他",
+const OUT: [&str; 12] = [
+    "餐饮", "交通", "购物", "居家", "数字服务", "娱乐", "健康", "学习", "校园", "人情", "旅行", "其他",
 ];
 const IN: [&str; 7] = ["工资", "奖金", "理财", "兼职", "红包", "退款", "其他"];
 fn ok(cond: bool, msg: &str) -> Res<()> {
@@ -508,10 +508,10 @@ impl Engine {
         let next = match op {
             "pickCategory" => return bytes(&picker::choices(q)),
             "view" => return bytes(&book.view(q)?),
-            "batchPreview" | "batchDelete" => {
+            "batchTotals" | "batchPreview" | "batchDelete" => {
                 let mut keys = Vec::new();
                 let report = book.filtered_view(q, Some(&mut keys))?;
-                if op == "batchPreview" {
+                if op != "batchDelete" {
                     return bytes(&report);
                 }
                 ok(report["proof"] == q["proof"], "选中流水已变化，请重新核对")?;
