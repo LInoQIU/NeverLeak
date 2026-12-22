@@ -88,6 +88,9 @@ Windows 使用 `gradlew.bat :app:assembleDebug`。修改 Rust 后需要先重建
 
 ## 项目文档
 
+[AI 接手入口](AI-HANDOFF/START.md) · [可复用设计规范](docs/design-system/README.md)
+
+
 [工程交接](HANDOFF.md) · [分类规则](CATEGORIES.md) · [测试说明](TESTING.md) · [Build 44 审核](RELEASE-CHECKS.md) · [更新记录](RELEASE-1.1.1.md)
 
 欢迎通过 [Issues](https://github.com/LinoQIU/NeverLeak/issues) 反馈问题。请注明设备型号、Android 版本、应用构建号和复现步骤，截图前请遮住个人账目信息。
