@@ -32,14 +32,44 @@ final class Tools {
     return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date(t));
   }
 
+  private static final String[] STARTS = {"总览", "流水", "", "账户", "直接记账"};
+
+  int startPage() {
+    int start = Vault.prefs(c).getInt("startPage", 0);
+    return start == 1 || start == 3 || start == 4 ? start : 0;
+  }
+
+  void chooseStart() {
+    LinearLayout list = a.col();
+    for (int page : new int[]{0, 1, 3, 4}) {
+      if (page != 0) a.space(list, 8);
+      a.add(list, a.chip(STARTS[page], startPage() == page, () -> {
+        Vault.prefs(c).edit().putInt("startPage", page).apply();
+        settings();
+      }), W, 48);
+    }
+    a.space(list, 10);
+    a.hint(list, "直接记账会在启动或回到应用后打开今天的支出。已打开的表单会保留，开启应用锁时先解锁。");
+    a.panel("启动页面", list, null, null);
+  }
+
   void settings() {
     LinearLayout panel = a.col();
+    a.label(panel, "记账偏好");
+    a.full(panel, a.line("add", SKY, "启动页面", STARTS[startPage()], this::chooseStart));
+    a.divider(panel);
+    a.full(panel, a.line("wallet", PURPLE, "默认付款账户",
+        a.active(a.profile.payment()) ? a.name(a.profile.payment()) : "沿用上次选择", a::choosePayment));
+    a.divider(panel);
+    a.full(panel, a.line("folder", AMBER, "分类管理", "自定义分类 · " + CategoryLibrary.MODES[a.library.mode()],
+        () -> a.library.manage("out", "")));
+    a.label(panel, "安全与隐私");
     a.full(
         panel,
         a.line("finger", BLUE, "应用锁", a.isLocked() ? "已开启 · 点击关闭" : "打开应用时验证身份", a::toggleLock));
     a.divider(panel);
     a.full(panel, a.line("lock", MINT, "本机加密", "已开启 · 密钥由 Android Keystore 管理", null));
-    a.divider(panel);
+    a.label(panel, "显示与应用");
     a.full(
         panel,
         a.line(
@@ -72,7 +102,7 @@ final class Tools {
   void help() {
     LinearLayout panel = a.col();
     guide(panel, "余额如何计算", "以人民币记账。每个账户从开始日第一笔账之前的余额算起。信用卡欠款可填负数，还款记为转入信用卡。所有账户的当前余额包含负数。");
-    guide(panel, "选择分类", "记一笔时点大类，再选细分。只记大类可选「不细分」。下方只显示结果，换分类请再点图标。「搜索分类」可用别名、拼音和首字母，例如购车、maifang、gfsf。");
+    guide(panel, "选择分类", "点大类即可记账。点下方常用项或「更多」可选最多三项细分，取消最后一项会保留大类。「搜索分类」可用别名、拼音和首字母，例如购车、maifang、gfsf。");
     guide(panel, "查找流水", "右上角切换月份或全部日期。账户和分类可组合筛选。「关联」包括同义词和部分未细分的旧账。精确统计请用「类型与分类」选定细分项。");
     guide(panel, "选择日期", "总览切换月份只影响收支、预算和流水。记账时请核对日期。统计页可滑动查看当月每日余额。");
     guide(panel, "修正账目", "点已有流水可修改、复制或删除。长按流水可多选，全选涵盖筛选结果的全部页面。点账户可编辑起始日与余额。转账同时更新两个账户，收支统计不重复计入。");
@@ -184,6 +214,8 @@ final class Tools {
       String title =
           f.getName().startsWith("day")
               ? "记账日快照"
+              : f.getName().startsWith("library-") ? "首次修改分类前账本"
+              : f.getName().startsWith("merge-") ? "合并分类前账本"
               : f.getName().startsWith("batch") ? "批量删除前账本"
               : f.getName().startsWith("upgrade") ? "升级前账本" : "导入前账本";
       a.full(
@@ -395,17 +427,18 @@ final class Tools {
 
     void conflict() {
       JSONObject item = conflicts.optJSONObject(step);
+      boolean naming = item.optString("type").equals("分类同名");
       boolean duplicate = item.optString("type").equals("疑似重复流水");
       boolean near = item.optString("type").equals("金额待核对");
       String key = item.optString("key");
       LinearLayout l = a.col();
       a.hint(
           l,
-          near
+          naming ? "两端分别创建了同名分类。保留两边的分类和流水，选择哪一边沿用原名。" : near
               ? "两台手机新增的流水只有金额不同。若是两次消费，可保留两笔。"
               : duplicate ? "两台手机各新增了一笔内容完全相同的流水。" : "两边的记录存在差异。选择要保留的版本，最后统一确认。");
       String[] title =
-          duplicate ? new String[] {"只保留一笔", "两笔都保留"} : new String[] {"使用本机版本", "使用对方版本"};
+          naming ? new String[] {"本机沿用原名", "对方沿用原名"} : duplicate ? new String[] {"只保留一笔", "两笔都保留"} : new String[] {"使用本机版本", "使用对方版本"};
       for (int i = 0; i < 2; i++) {
         boolean remote = i == 1;
         a.space(l, 13);
@@ -486,7 +519,7 @@ final class Tools {
       if (!replace && !identical) counts(l, "合并后", report.optJSONObject("result"), MINT);
       if (replace && report.optBoolean("restoresHidden"))
         a.hint(l, report.optBoolean("remoteHidden") ? "恢复后将隐藏金额。" : "恢复后将显示金额。");
-      if (identical) a.hint(l, "账户、流水与预算版本一致，无需重复导入。");
+      if (identical) a.hint(l, "账户、分类、流水与预算版本一致，无需重复导入。");
       else {
         if (!replace
             && report.optInt("shared") == 0

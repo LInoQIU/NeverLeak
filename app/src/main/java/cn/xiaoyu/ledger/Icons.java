@@ -51,7 +51,7 @@ class Icons {
         return R.drawable.g_20;
       case "card":
         return R.drawable.g_21;
-      case "bank":
+      case "passbook":
         return R.drawable.g_22;
       case "cash":
         return R.drawable.g_23;

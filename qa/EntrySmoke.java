@@ -15,8 +15,9 @@ public final class EntrySmoke extends Instrumentation {
   MainActivity a;
   Forms.Editor editor;
   String stage;
-  boolean wide, device;
-  public void onCreate(Bundle args) { super.onCreate(args); device=args!=null && "device".equals(args.getString("suite")); wide=args!=null && "wide".equals(args.getString("suite")); start(); }
+  String suite;
+  boolean wide, device, order, profile, library;
+  public void onCreate(Bundle args) { super.onCreate(args); suite=args==null?"":args.getString("suite",""); library=args!=null && "library".equals(args.getString("suite")); profile=args!=null && "profile".equals(args.getString("suite")); order=args!=null && "order".equals(args.getString("suite")); device=args!=null && "device".equals(args.getString("suite")); wide=args!=null && "wide".equals(args.getString("suite")); start(); }
   void ui(Runnable r) throws Exception {
     FutureTask<Void> task = new FutureTask<>(r, null);
     runOnMainSync(task);
@@ -200,6 +201,20 @@ public final class EntrySmoke extends Instrumentation {
     await("tablet", () -> find(a.right,"周末午餐")!=null);
     await("tablet layout", () -> !a.reader.isLayoutRequested() && a.right.getHeight()>a.reader.getHeight());
     capture("tablet");
+    // On gesture navigation the compact account list can fit without scrolling.
+    // Verify its last action clears the dock, then force overflow in both panes.
+    ui(() -> {
+      a.scroll.scrollTo(0,99999);
+      View last = buttonFrom(a.body,"安全与偏好");
+      android.graphics.Rect r = new android.graphics.Rect();
+      last.getDrawingRect(r);
+      a.scroll.offsetDescendantRectToMyCoords(last, r);
+      check(r.bottom - a.scroll.getScrollY() <= a.scroll.getHeight() - a.scroll.getPaddingBottom());
+      check(!a.scroll.canScrollVertically(1));
+    });
+    window(1080,540);
+    await("two scrollable panes", () -> find(a.right,"周末午餐")!=null &&
+        !a.reader.isLayoutRequested() && a.right.getHeight()>a.reader.getHeight());
     ui(() -> { a.scroll.scrollTo(0,99999); a.reader.scrollTo(0,0); });
     ui(() -> check(a.scroll.getScrollY()>0 && a.reader.getScrollY()==0));
     ui(() -> a.reader.scrollTo(0,99999));
@@ -266,13 +281,273 @@ public final class EntrySmoke extends Instrumentation {
     }
   }
 
+  private void send(long down, int what, int x, int y) {
+    MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), what, x, y, 0);
+    event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+    try { check(getUiAutomation().injectInputEvent(event, true)); }
+    finally { event.recycle(); }
+  }
+
+  // Run only on a disposable portrait phone with an empty preview.
+  void orderChecks() throws Exception {
+    for (int i=2; i<34; i++) {
+      int n=i;
+      ui(() -> a.save(Core.obj("op","account","id","test"+n,"name","账户"+n,
+          "amount","0","day",a.day.toString(),"style",n%8), "", null));
+      await("account "+n, () -> !a.saving && a.accounts.length()==n+1);
+    }
+    ui(() -> { a.reduce=true; a.go(3); });
+    await("account list", () -> a.order.rows.size()==32 && a.order.rows.get(31).getHeight()>0);
+    int[] pos=new int[2], edge=new int[2];
+    String[] source=new String[1];
+    ui(() -> {
+      source[0]=a.accounts.optJSONObject(31).optString("id");
+      View last=a.order.rows.get(31);
+      last.getLocationOnScreen(pos);
+      a.scroll.getLocationOnScreen(edge);
+      edge[1]+=a.scroll.getHeight()-a.scroll.getPaddingBottom()-a.dp(10);
+      a.scroll.scrollBy(0,pos[1]+last.getHeight()-edge[1]+a.dp(50));
+    });
+    waitForIdleSync();
+    ui(() -> {
+      View last=a.order.rows.get(31);
+      last.getLocationOnScreen(pos);
+      pos[0]+=last.getWidth()/2;
+      pos[1]+=last.getHeight()/2;
+    });
+    long start=SystemClock.uptimeMillis();
+    send(start, MotionEvent.ACTION_DOWN,pos[0],pos[1]);
+    SystemClock.sleep(ViewConfiguration.getLongPressTimeout()+300);
+    send(start, MotionEvent.ACTION_MOVE,pos[0],edge[1]);
+    await("next page", () -> a.accountOffset==32 && a.order.rows.get(1).getHeight()>0);
+    ui(() -> {
+      View dest=a.order.rows.get(1);
+      dest.getLocationOnScreen(pos);
+      pos[0]+=dest.getWidth()/2;
+      pos[1]+=dest.getHeight()/2;
+    });
+    send(start, MotionEvent.ACTION_MOVE,pos[0],pos[1]);
+    SystemClock.sleep(180);
+    send(start, MotionEvent.ACTION_UP,pos[0],pos[1]);
+    await("drop", () -> a.accounts.optJSONObject(33).optString("id").equals(source[0]));
+    ui(() -> a.refresh(false));
+    waitForIdleSync();
+    ui(() -> {
+      check(a.new Editor(null,"",false).sortedIds().get(33).equals(source[0]));
+      a.tools.settings();
+    });
+    tap("启动页面");
+    tap("直接记账");
+    ui(() -> check(a.tools.startPage()==4));
+    // Instrumentation exits abruptly. Flush pending apply() writes before testing a cold start.
+    check(Vault.prefs(a).edit().commit());
+  }
+
+  void profileChecks() throws Exception {
+    ui(() -> { a.reduce=true; a.go(3); });
+    await("wallet ready", () -> a.previous==3 && a.order.rows.size()==2);
+    String[] ids=new String[2];
+    ui(() -> {
+      ids[0]=a.accounts.optJSONObject(0).optString("id");
+      ids[1]=a.accounts.optJSONObject(1).optString("id");
+      a.details(a.byId.get(ids[1]));
+    });
+    tap("账户偏好");
+    tap("置顶"); tap("默认付款");
+    ui(() -> input(top()).setText("0826"));
+    tap("保存偏好");
+    await("pinned", () -> a.sheet==null && a.accounts.optJSONObject(0).optString("id").equals(ids[1]));
+    ui(() -> {
+      check(a.name(ids[1]).contains("0826"));
+      check(a.new Editor(null,"",false).from.equals(ids[1]));
+      a.transaction(null,ids[0],false);
+    });
+    tap("餐饮"); tap("8"); tap("完成");
+    await("saved", () -> a.data.optLong("total")==559200 && button("撤销")!=null);
+    tap("撤销");
+    await("undo", () -> a.data.optLong("total")==560000 && a.data.optInt("rowCount")==0);
+    ui(() -> {
+      check(a.new Editor(null,"",false).from.equals(ids[1]));
+      a.details(a.byId.get(ids[1]));
+    });
+    tap("账户偏好"); tap("归档账户"); tap("确认归档");
+    await("archived", () -> a.activeCount==1 && a.order.rows.size()==1);
+    ui(() -> {
+      check(a.data.optLong("total")==560000 && a.byId.size()==2);
+      check(a.new Editor(null,"",false).sortedIds().equals(java.util.Collections.singletonList(ids[0])));
+      a.details(a.byId.get(ids[1]));
+    });
+    tap("恢复账户");
+    await("restored", () -> a.activeCount==2 && a.order.rows.size()==2);
+    ui(() -> {
+      check(a.data.optLong("total")==560000 && a.name(ids[1]).contains("0826"));
+      a.transaction(null,ids[1],false);
+    });
+    tap("交通"); tap("3"); tap("完成");
+    await("expense", () -> a.data.optLong("total")==559700);
+    ui(() -> a.details(a.byId.get(ids[1])));
+    tap("账户偏好"); tap("归档账户"); tap("确认归档");
+    await("kept balance", () -> a.activeCount==1 && a.data.optLong("total")==559700);
+    ui(() -> a.list(ids[1],"","",true));
+    await("archived history", () -> a.previous==1 && a.data.optInt("matches")==1);
+    ui(() -> {
+      check(!a.new Editor(null,"",false).from.equals(ids[1]));
+      check(a.new Editor(a.data.optJSONArray("rows").optJSONObject(0),"",false).from.equals(ids[1]));
+      a.save(Core.obj("op","hide"),"",null);
+    });
+    await("mask tail", () -> a.hidden && !a.name(ids[1]).contains("0826"));
+    ui(() -> a.save(Core.obj("op","hide"),"",null));
+    await("unmask", () -> !a.hidden);
+    ui(() -> a.go(3));
+    await("list after archive", () -> a.previous==3 && a.order.rows.size()==1);
+    ui(() -> a.details(a.byId.get(ids[0])));
+    tap("账户偏好"); tap("归档账户"); tap("确认归档");
+    await("all archived", () -> a.activeCount==0 && a.order.rows.isEmpty());
+    tap("已归档账户  ·  2");
+    await("archive chooser", () -> a.picker!=null && find(top(),a.name(ids[1]))!=null);
+  }
+
+  View described(View v, String desc) {
+    if (desc.equals(v.getContentDescription())) return v;
+    if (v instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup)v;
+      for (int i=0; i<group.getChildCount(); i++) {
+        View child = described(group.getChildAt(i), desc);
+        if (child != null) return child;
+      }
+    }
+    return null;
+  }
+
+  void action(String desc) throws Exception {
+    await(desc, () -> described(top(),desc) != null);
+    ui(() -> check(described(top(),desc).performClick()));
+  }
+
+  void libraryChecks() throws Exception {
+    ui(() -> {
+      a.reduce=true;
+      editor=a.new Editor(null,"test0",false);
+      editor.show();
+      editor.press("8");
+      editor.noteField.setText("合成样例");
+    });
+    action("新建大类");
+    ui(() -> input(top()).setText("宠物"));
+    action("图标 健康");
+    action("紫");
+    shot("category-edit");
+    tap("创建分类");
+    await("inline root", () -> !a.saving && a.picker==null && editor.cat.startsWith("@"));
+    String root=editor.cat;
+    action("新建细分");
+    ui(() -> {
+      check(find(top(),"图标与颜色")==null && described(top(),"紫")==null);
+      input(top()).setText("猫粮");
+    });
+    tap("创建分类");
+    await("inline child", () -> a.picker==null && editor.cat.contains("·") && button("猫粮")!=null);
+    String cat=editor.cat;
+    ui(() -> {
+      check(a.library.title("out",cat).equals("宠物·猫粮"));
+      check(a.library.glyph("out",cat).equals("健康") && a.colorFor("out",cat)==Ui.PURPLE);
+      check(editor.amount.getText().toString().equals("8") && editor.from.equals("test0"));
+      check(editor.noteField.getText().toString().equals("合成样例"));
+    });
+    shot("category-entry");
+    tap("完成");
+    await("custom expense", () -> a.sheet==null && a.data.optLong("exp")==800);
+    ui(() -> a.tools.settings());
+    tap("分类管理");
+    await("management", () -> button("宠物")!=null);
+    shot("category-library");
+    int[] from = new int[2], to = new int[2];
+    ui(() -> {
+      find(top(), "餐饮").getLocationOnScreen(from);
+      find(top(), "交通").getLocationOnScreen(to);
+      from[0]+=a.dp(20);
+      from[1]+=a.dp(24);
+      to[1]+=a.dp(24);
+    });
+    long down=SystemClock.uptimeMillis();
+    send(down, MotionEvent.ACTION_DOWN, from[0],from[1]);
+    SystemClock.sleep(ViewConfiguration.getLongPressTimeout()+350);
+    send(down, MotionEvent.ACTION_MOVE, from[0],to[1]);
+    SystemClock.sleep(300);
+    send(down, MotionEvent.ACTION_UP, from[0],to[1]);
+    await("category drag", () -> a.library.keys("out","",true).get(0).equals("交通"));
+    tap("恢复默认排列");
+    await("category reset", () -> a.library.keys("out","",true).get(0).equals("餐饮"));
+    tap("宠物");
+    ui(() -> input(top()).setText("毛孩子"));
+    tap("保存分类");
+    await("renamed", () -> a.picker==null && button("毛孩子")!=null);
+    ui(() -> {
+      check(a.library.title("out",cat).equals("毛孩子·猫粮"));
+      check(a.data.optJSONArray("rows").optJSONObject(0).optString("cat").equals(cat));
+      check(buttonFrom(button("毛孩子"),"隐藏").performClick());
+    });
+    await("hide root", () -> a.library.hidden("out",root) && button("恢复")!=null);
+    ui(() -> check(!a.library.available("out", cat) && a.data.optLong("exp")==800));
+    tap("恢复");
+    await("unhide", () -> a.library.available("out", cat) && button("毛孩子")!=null);
+    tap("简洁");
+    ui(() -> { editor=a.new Editor(null,"test0",false); editor.show(); });
+    tap("餐饮");
+    ui(() -> { check(a.picker==null && button("早餐")==null); a.library.manage("out",""); });
+    tap("精细");
+    ui(() -> { editor=a.new Editor(null,"test0",false); editor.show(); });
+    tap("毛孩子");
+    tap("仅记毛孩子");
+    ui(() -> { check(editor.cat.equals(root)); a.library.manage("out",""); });
+    tap("标准");
+    for (String answer : new String[]{"取消","确认合并"}) {
+      tap("毛孩子"); tap("合并到其他分类"); tap("其他");
+      await("preview", () -> button("确认合并")!=null);
+      if (answer.equals("取消")) shot("category-merge");
+      tap(answer);
+      if (answer.equals("取消")) ui(() -> check(a.data.optJSONArray("rows").optJSONObject(0).optString("cat").equals(cat)));
+    }
+    await("merge", () -> a.library.hidden("out",root) && !a.saving);
+    ui(() -> {
+      String path = a.data.optJSONArray("rows").optJSONObject(0).optString("cat");
+      check(a.library.title("out",path).equals("其他·猫粮"));
+      check(a.data.optLong("exp")==800 && a.data.optInt("rowCount")==1);
+      check(Vault.snapshots(a,"library-").size()==1 && Vault.snapshots(a,"merge-").size()==1);
+    });
+    byte[] previous=Vault.open(Vault.read(Vault.snapshots(a,"merge-").get(0)));
+    ui(() -> a.save(Core.obj("op","apply","replace",true), previous, "", null));
+    await("snapshot restored", () -> !a.saving && a.data.optJSONArray("rows").optJSONObject(0).optString("cat").equals(cat));
+    ui(() -> check(a.data.optLong("exp")==800 && a.library.available("out",cat)
+        && a.library.title("out",cat).equals("毛孩子·猫粮")));
+  }
+
   public void onStart() {
     Bundle result = new Bundle();
     try {
-      check(getTargetContext().getPackageName().equals("cn.xiaoyu.ledger.preview34"));
+      String target = getTargetContext().getPackageName();
+      check(target.equals("cn.xiaoyu.ledger.preview34") || target.equals("cn.xiaoyu.ledger.alpha"));
       a = (MainActivity)startActivitySync(new Intent(getTargetContext(), MainActivity.class)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
       await("loaded", () -> a.data != null && a.loaded && !a.saving);
+      if (suite.equals("upgrade49")) {
+        ui(() -> {
+          JSONObject row=a.data.optJSONArray("rows").optJSONObject(0);
+          check(a.accounts.length()==2 && a.data.optInt("rowCount")==1 && a.data.optLong("total")==558812);
+          check(row.optString("cat").equals("餐饮·早餐、咖啡") && row.optString("id").equals("old48"));
+          check(a.data.optLong("exp")==1188 && a.data.optLong("budget")==60000);
+          a.library.manage("out","");
+        });
+        tap("餐饮");
+        ui(() -> input(top()).setText("三餐"));
+        tap("保存分类");
+        await("rename after upgrade", () -> a.library.title("out","餐饮·早餐、咖啡").equals("三餐·早餐、咖啡"));
+        ui(() -> check(a.data.optLong("total")==558812 && a.data.optLong("budget")==60000
+            && a.data.optJSONArray("rows").optJSONObject(0).optString("id").equals("old48")));
+        result.putString("result","PASS");
+        finish(Activity.RESULT_OK,result);
+        return;
+      }
       if (device) {
         deviceChecks();
         result.putString("result","PASS");
@@ -286,26 +561,52 @@ public final class EntrySmoke extends Instrumentation {
             "amount",n==0?"3600":"2000","day",a.day.toString(),"style",n), "", null));
         await("account "+i, () -> !a.saving && a.accounts.length()==n+1);
       }
-      if (wide) {
-        wideChecks();
+      if (suite.equals("seed48")) {
+        ui(() -> a.save(Core.obj("op","row","id","old48","kind","out","a","test0",
+            "day",a.day.toString(),"amount","11.88","cat","餐饮·早餐、咖啡"), "", null));
+        await("seed row",() -> !a.saving && a.data.optLong("total")==558812);
+        ui(() -> a.save(Core.obj("op","budget","id",a.month.toString(),"amount","600"), "", null));
+        await("seed budget",() -> !a.saving && a.data.optLong("budget")==60000);
+        result.putString("result","PASS");
+        finish(Activity.RESULT_OK,result);
+        return;
+      }
+      if (profile || library) {
+        if (library) libraryChecks(); else profileChecks();
+        result.putString("result","PASS");
+        finish(Activity.RESULT_OK,result);
+        return;
+      }
+      if (wide || order) {
+        if (order) orderChecks(); else wideChecks();
         result.putString("result","PASS");
         finish(Activity.RESULT_OK,result);
         return;
       }
       ui(() -> { a.reduce=true; editor=a.new Editor(null,"test0",false);editor.show(); });
-      await("fresh", () -> find(top(),"未选择")!=null && editor.cat.isEmpty());
+      await("fresh", () -> find(top(),"点选大类即可记账")!=null && editor.cat.isEmpty());
       ui(() -> {
-        check(button("细分分类")!=null);
-        editor.amount.setText("36.50");
+        check(button("搜索分类")!=null);
+        for (String key : new String[]{"3","6","+","0",".","5"}) editor.press(key);
+        check(editor.preview.getText().toString().endsWith("36.50"));
         editor.noteField.setText("周末午餐");
       });
       shot("entry");
       tap("餐饮");
       await("meal", () -> find(top(),"早餐")!=null);
       shot("meal");
-      tap("午餐"); tap("完成");
-      ui(() -> check(editor.cat.equals("餐饮·午餐") && button("午餐")==null));
-      tap("居家");
+      ui(() -> check(a.picker==null && editor.cat.equals("餐饮")));
+      tap("早餐"); tap("咖啡");
+      ui(() -> check(Forms.detailsOf(editor.cat).size()==2));
+      tap("咖啡"); tap("早餐");
+      tap("更多 ›");
+      await("parent", () -> button("仅记餐饮")!=null);
+      tap("仅记餐饮");
+      ui(() -> check(editor.cat.equals("餐饮")));
+      tap("午餐");
+      ui(() -> check(editor.cat.equals("餐饮·午餐") && button("午餐")!=null));
+      tap("更多 ›");
+      ui(() -> input(top()).setText("买房"));
       await("house", () -> find(top(),"买房")!=null);
       shot("house");
       ui(() -> a.closePicker());
@@ -317,7 +618,7 @@ public final class EntrySmoke extends Instrumentation {
       tap("支出");
       ui(() -> check(editor.cat.equals("餐饮·午餐") && editor.noteField.getText().toString().equals("周末午餐")));
       shot("chosen");
-      tap("保存这笔账");
+      tap("完成");
       await("save", () -> !a.saving && a.data.optInt("rowCount")==1);
       ui(() -> a.list("", "", "", false));
       await("history", () -> find(top(),"1 笔流水")!=null);
@@ -340,9 +641,20 @@ public final class EntrySmoke extends Instrumentation {
       shot("search");
       tap("买房"); tap("完成");
       await("filter", () -> a.category.equals("居家·买房") && a.data.optInt("matches")==0);
-      ui(() -> { editor=a.new Editor(null,"test0",false);editor.show();check(editor.cat.isEmpty()); });
-      tap("保存这笔账");
+      ui(() -> { editor=a.new Editor(null,"test0",false);editor.show();editor.amount.setText("2");check(editor.cat.isEmpty()); });
+      tap("完成");
       await("required", () -> a.picker!=null && !a.saving && a.data.optInt("rowCount")==1);
+      ui(() -> { a.closePicker(); a.dismiss(); a.go(0); });
+      await("overview", () -> a.previous == 0);
+      ui(() -> a.quickEntry("out",true));
+      tap("餐饮"); tap("8"); tap("再记");
+      await("again", () -> a.sheet!=null && !a.saving && a.data.optInt("rowCount")==2);
+      ui(() -> check(a.data.optLong("exp")==4450 && a.data.optJSONArray("rows").optJSONObject(0)!=null));
+      tap("交通"); tap("3"); tap("完成");
+      await("parent saved", () -> a.sheet==null && a.data.optInt("rowCount")==3);
+      ui(() -> a.go(2));
+      await("daily average", () -> find(top(),"日均支出")!=null && a.data.optLong("exp")==4750);
+      ui(() -> check(a.data.optInt("elapsedDays")==a.day.getDayOfMonth()));
       result.putString("result","PASS");
       finish(Activity.RESULT_OK,result);
     } catch(Throwable t) {

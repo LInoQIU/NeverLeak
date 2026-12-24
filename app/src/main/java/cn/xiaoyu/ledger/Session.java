@@ -27,6 +27,16 @@ abstract class Session extends Ui {
   boolean literal, all, loaded, saving, foreground, locked, authenticating, started;
   JSONObject data;
   JSONArray accounts;
+  int activeCount;
+  LocalProfile profile = new LocalProfile(obj());
+  byte[] savedDraft;
+  JSONObject recoveredDraft;
+
+  boolean active(String id) {
+    return byId.containsKey(id) && !profile.archived(id);
+  }
+
+  void forgetUndo() {}
   final HashMap<String, JSONObject> byId = new HashMap<>();
   FrameLayout root, app;
   ProgressBar progress;
@@ -38,6 +48,10 @@ abstract class Session extends Ui {
   private boolean promptOnResume = true;
   private final ArrayDeque<Runnable> pending = new ArrayDeque<>();
   static final int AUTH = 804;
+
+  int bottomSafe;
+  boolean imeVisible;
+  abstract void positionDock();
 
   abstract void render(boolean animate);
 
@@ -79,6 +93,7 @@ abstract class Session extends Ui {
       window.setAttributes(attrs);
       window.setStatusBarColor(Color.TRANSPARENT);
       window.setNavigationBarColor(Color.TRANSPARENT);
+      window.setNavigationBarContrastEnforced(false);
       root.setOnApplyWindowInsetsListener(
           (v, insets) -> {
             Insets i =
@@ -87,7 +102,12 @@ abstract class Session extends Ui {
                         | WindowInsets.Type.displayCutout()
                         | WindowInsets.Type.mandatorySystemGestures()
                         | WindowInsets.Type.ime());
-            v.setPadding(i.left, i.top, i.right, i.bottom);
+            boolean keyboard = insets.isVisible(WindowInsets.Type.ime());
+            boolean changed = keyboard != imeVisible || bottomSafe != (keyboard ? 0 : i.bottom);
+            imeVisible = keyboard;
+            bottomSafe = keyboard ? 0 : i.bottom;
+            v.setPadding(i.left, i.top, i.right, imeVisible ? i.bottom : 0);
+            if (changed) positionDock();
             return WindowInsets.CONSUMED;
           });
     }
@@ -376,6 +396,7 @@ abstract class Session extends Ui {
       note("正在处理上一项操作");
       return;
     }
+    forgetUndo();
     saving = true;
     progress.setVisibility(View.VISIBLE);
     WORK.execute(
@@ -409,9 +430,18 @@ abstract class Session extends Ui {
     work(
         () -> {
           Core.load(getApplicationContext());
-          return true;
+          if (savedDraft != null) {
+            try {
+              recoveredDraft = new JSONObject(new String(Vault.open(savedDraft), java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+              recoveredDraft = null;
+            }
+          }
+          return LocalProfile.load(this);
         },
         v -> {
+          profile = v;
+          if (!profile.readable) note("本机偏好读取失败，已暂停修改偏好");
           loaded = true;
           refresh(false);
         },
@@ -425,6 +455,7 @@ abstract class Session extends Ui {
         "month",
         month.toString(),
         "onDay", page == 1 ? onDay : "",
+        "today", day.toString(),
         "daily", page == 2,
         "groups", page == 1,
         "filter",
@@ -446,7 +477,9 @@ abstract class Session extends Ui {
         page == 1 ? 40 : page == 0 ? 24 : 5);
   }
 
-  void refresh(boolean animate) {
+  void refresh(boolean animate) { refresh(animate, null); }
+
+  void refresh(boolean animate, Runnable after) {
     int ticket = ++generation;
     JSONObject request = request();
     WORK.execute(
@@ -460,14 +493,17 @@ abstract class Session extends Ui {
                           if (ticket != generation) return;
                           displayedRequest = request;
                           data = response;
-                          accounts = data.optJSONArray("accounts");
+                          accounts = AccountOrder.apply(this, data.optJSONArray("accounts"));
                           hidden = data.optBoolean("hidden");
+                          activeCount = 0;
                           byId.clear();
                           for (int i = 0; i < accounts.length(); i++) {
                             JSONObject a = accounts.optJSONObject(i);
                             byId.put(a.optString("id"), a);
+                            if (!profile.archived(a.optString("id"))) activeCount++;
                           }
                           render(animate);
+                          if (after != null) after.run();
                         }));
           } catch (Exception e) {
             runOnUiThread(() -> onceVisible(() -> note(error(e))));

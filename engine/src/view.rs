@@ -58,6 +58,15 @@ impl Book {
         let on_day = s(q, "onDay");
         ok(on_day.is_empty() || (!all && valid_date(on_day) && on_day.starts_with(month)),
            "单日筛选与月份不符")?;
+        let today = s(q, "today");
+        let elapsed = if !valid_date(today) || month > &today[..7] {
+            0
+        } else if month == &today[..7] {
+            today[8..].parse::<i64>().unwrap_or(0)
+        } else {
+            (28..=31).rev().find(|n| valid_date(&format!("{month}-{n}"))).unwrap_or(0)
+        };
+        let mut spent_to_date = 0i64;
         let mut daily = (q["daily"] == true).then(|| [Totals::default(); 31]);
         let offset = q["offset"].as_u64().unwrap_or(0).min(250000) as usize;
         let limit = q["limit"].as_u64().unwrap_or(50).min(100) as usize;
@@ -103,6 +112,9 @@ impl Book {
                 delta[day] += sign;
                 if let Some(ref mut list) = daily { list[day].record(r, ""); }
                 if sign < 0 {
+                    if (day as i64) < elapsed {
+                        spent_to_date += v;
+                    }
                     exp += v
                 } else if sign > 0 {
                     inc += v
@@ -223,6 +235,7 @@ impl Book {
             Some(Item::B(v)) => *v,
             _ => 0,
         };
+        let average = (elapsed > 0).then(|| (spent_to_date + elapsed / 2) / elapsed);
         let mut end = start;
         let curve = delta.map(|d| {
             end += d;
@@ -230,9 +243,9 @@ impl Book {
         });
         Ok(
             json!({"hidden":self.hidden,"total":balance.values().sum::<i64>(),"accounts":accounts,
-   "budget":budget,"exp":exp,"inc":inc,"surplus":inc-exp,"categories":breakdown,"history":history,
+   "elapsedDays":elapsed,"dailyAverage":average,"budget":budget,"exp":exp,"inc":inc,"surplus":inc-exp,"categories":breakdown,"history":history,
    "groups":groups,"daily":daily,"curve":curve,"opening":start,"rows":rows,"matches":matches,"net":net,"income":income,"expense":expense,
-   "rowCount":self.rows().count(),"related":related,"catalog":search::catalog(),"outCats":OUT,"inCats":IN}),
+   "rowCount":self.rows().count(),"related":related,"library":self.library(),"catalog":search::catalog(),"outCats":OUT,"inCats":IN}),
         )
     }
 }

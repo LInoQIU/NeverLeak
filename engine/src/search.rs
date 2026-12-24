@@ -122,7 +122,7 @@ struct Term {
     expr: Option<CategoryExpr>,
     topup: Option<funding::Intent>,
 }
-pub(super) struct Query(Vec<Term>);
+pub(super) struct Query(Vec<Term>,bool);
 impl Query {
     pub fn new(text:&str,literal:bool,hidden:bool)->Self {
         let text=fold(text.trim());
@@ -151,9 +151,10 @@ impl Query {
                 "微信"|"微信支付"|"wechat"|"wx" =>vec![0],
                 "支付宝"|"支付寶"|"alipay"|"zfb"=>vec![6],
                 "信用卡"|"贷记卡"=>vec![7],
-                "银行卡"=>vec![1,3,7],
+                "银行卡"=>vec![1,7],
                 "借记卡"|"储蓄卡"=>vec![1],
                 "现金"|"现钞"=>vec![2],
+                "存折"=>vec![3],
                 "钱包"=>vec![4],
                 _=>vec![]
             }};
@@ -161,7 +162,7 @@ impl Query {
             let topup = if literal {None} else {funding::Intent::parse(w)};
             queries.push(Term{text:w.to_owned(),amount,sign,rules,account_styles,expr,topup});
         }
-        Self(queries)
+        Self(queries,literal)
     }
     // None = excluded. Some(true) = at least one query term used an association.
     pub fn hit(&self,b:&Book,r:&Row,id:&str)->Option<bool>{
@@ -171,6 +172,7 @@ impl Query {
         let a=account(&r.a);
         let other=if r.b.is_empty(){String::new()}else{account(&r.b)};
         let (group, detail) = r.cat.split_once('·').unwrap_or((&r.cat, ""));
+        let shown=fold(&b.display(&r.kind,&r.cat));
         let mut inferred=false;
         for term in &self.0 {
             let w=term.text.as_str();
@@ -181,11 +183,11 @@ impl Query {
             // A known word must not match the middle of another tag. Free text
             // and explicit literal mode keep the original substring semantics.
             let raw_category = if term.expr.is_some() {
-                r.cat.eq_ignore_ascii_case(w)
+                shown==w
             } else if term.rules.is_empty() {
-                r.cat.contains(w) || (r.cat.contains("AI") && r.cat.to_ascii_lowercase().contains(w))
+                shown.contains(w)
             } else {
-                group == w || detail.split('、').any(|tag| tag.eq_ignore_ascii_case(w))
+                shown.split(['·','、']).any(|tag|tag==w)
             };
             let contains = |text:&str| {
                 if matches!(w,"ai"|"api") && !term.rules.is_empty() {
@@ -197,6 +199,7 @@ impl Query {
             if raw_category||contains(&note)||r.day.contains(w)||contains(&a)||contains(&other)
                 || (!term.amount.is_empty()&&(term.sign==0||r.net(id).signum()==term.sign)
                        &&money(r.value).contains(&term.amount)){continue;}
+            if !self.1 && b.alias_hit(&r.kind,&r.cat,w){ inferred=true;continue; }
             if !term.account_styles.is_empty() && [&r.a,&r.b].iter().any(|key|
                 !key.is_empty() && b.lookup(key).is_some_and(|acc|term.account_styles.contains(&acc.style))) {
                 inferred=true;

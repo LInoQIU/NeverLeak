@@ -128,11 +128,11 @@ final class DetailPane {
     String type = r.optString("kind"), cat = r.optString("cat");
     boolean move = type.equals("move"), income = type.equals("in");
     String sign = move ? "" : income ? "+" : "−";
-    LinearLayout card = balance(Forms.parentCat(cat), a.colorFor(type, cat),
+    LinearLayout card = balance(a.library.glyph(type, cat), a.colorFor(type, cat),
         move ? "转账" : income ? "收入" : "支出",
         (a.hidden ? "" : sign) + "¥ " + a.cash(r.optLong("value")),
         move ? PURPLE : income ? MINT : TEXT);
-    if (!move) field(card, "分类", cat.replace("AI服务", "AI 服务"));
+    if (!move) field(card, "分类", a.library.title(type, cat).replace("AI服务", "AI 服务"));
     field(card, move ? "转出账户" : "账户", a.name(r.optString("a")));
     if (move) field(card, "转入账户", a.name(r.optString("b")));
     field(card, "日期", r.optString("day"));
@@ -154,7 +154,7 @@ final class DetailPane {
     if (peers.length() > 0) {
       a.space(panel, 21);
       LinearLayout head = a.row();
-      a.grow(head, a.one("本页其他" + group + (move ? "" : income ? "收入" : "支出"),
+      a.grow(head, a.one("本页其他" + a.library.name(type, group) + (move ? "" : income ? "收入" : "支出"),
           15, TEXT, true), 36);
       a.add(head, a.txt(peers.length() + " 笔", 13, SUB, false), H, H);
       a.full(panel, head);
@@ -199,16 +199,24 @@ final class DetailPane {
     int style = item.optInt("style");
     LinearLayout panel = start("账户详情", "编辑", () -> a.account(item));
     long current = item.optLong("balance");
-    LinearLayout card = balance(SYMBOLS[style], TINTS[style], item.optString("name"),
-        "¥ " + a.cash(current), current < 0 ? RED : TEXT);
+    LinearLayout card = balance(SYMBOLS[style], a.accountColor(item), a.name(id),
+        "¥ " + a.cash(current), !a.hidden && current < 0 ? RED : TEXT);
+    field(card, "币种", "人民币 · CNY");
     field(card, "开始日期", item.optString("start"));
     field(card, "期初余额", a.cash(item.optLong("base")));
     a.full(panel, card);
     a.space(panel, 14);
     a.full(panel, a.button("用此账户记账", true, () -> a.transaction(null, id, false)));
+    a.space(panel, 8);
+    a.full(panel, a.button("账户偏好", false, () -> a.preferences(item)));
+    if (a.activeCount > 1) {
+      a.space(panel, 8);
+      a.full(panel, a.button("转出", false, () -> a.transferFrom(id)));
+    }
     a.space(panel, 15);
     LinearLayout title = a.row();
-    a.grow(title, a.one(a.month.getMonthValue() + " 月流水", 16, TEXT, true), 44);
+    a.grow(title, a.act(a.one(a.month.getMonthValue() + " 月流水  ⌄", 16, TEXT, true),
+        a::monthPicker), 48);
     a.add(title, a.toolbarAction("calendar", "全部日期", () -> a.list(id, "", "", true)), H, 48);
     a.full(panel, title);
     LinearLayout rows = a.col();

@@ -120,6 +120,7 @@ enum Item {
     A(Account),
     R(Row),
     B(i64),
+    C(library::Category),
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -301,6 +302,7 @@ impl Book {
             self.version == 2 && self.entries.len() <= 250000,
             "版本或记录数量超出支持范围",
         )?;
+        self.validate_library()?;
         let mut names = Set::new();
         let mut ids = Set::new();
         let mut amount = 0i128;
@@ -310,6 +312,7 @@ impl Book {
                 match ty {
                     "a" | "r" => id_ok(id) && ids.insert(id),
                     "b" => month_ok(id),
+                    "c" => !id.is_empty(),
                     _ => false,
                 },
                 "记录编号重复或格式不合法",
@@ -349,6 +352,7 @@ impl Book {
                     )?;
                     amount += i128::from(a.base).abs();
                 }
+                Some(Item::C(_)) => ok(ty=="c","分类编号无效")?,
                 Some(Item::B(v)) => ok(ty == "b" && (1..=LIMIT).contains(v), "预算金额无效")?,
                 Some(Item::R(r)) => {
                     ok(
@@ -360,8 +364,8 @@ impl Book {
                     )?;
                     ok(
                         match r.kind.as_str() {
-                            "out" => r.b.is_empty() && search::valid("out",&r.cat),
-                            "in" => r.b.is_empty() && search::valid("in",&r.cat),
+                            "out" => r.b.is_empty() && self.valid_cat("out",&r.cat),
+                            "in" => r.b.is_empty() && self.valid_cat("in",&r.cat),
                             "move" => !r.b.is_empty() && r.a != r.b && r.cat == "转账",
                             _ => false,
                         },
@@ -401,6 +405,10 @@ impl Book {
             return Ok(());
         }
         let (key, data) = match op {
+            "category" => (format!("c/{}/{}",s(q,"kind"),id), Some(Item::C(serde_json::from_value(q["item"].clone()).map_err(|_|"分类设置无效")?))),
+            "categoryDelete" => (self.unused_category(s(q,"kind"),id)?, None),
+            "categoryMerge" => return self.migrate_category(q),
+            "categoryOrder" => return self.category_order(q),
             "account" => {
                 ok(day <= today, "开始日期不能晚于今天")?;
                 (
@@ -439,7 +447,7 @@ impl Book {
                 format!("b/{id}"),
                 Some(Item::B(cents(s(q, "amount"), false)?)),
             ),
-            "delete" => (id.to_string(), None),
+            "delete" if !id.starts_with("c/") => (id.to_string(), None),
             _ => return Err("无法识别的操作".into()),
         };
         let prior = self.entries.get(&key);
@@ -471,6 +479,7 @@ mod sync;
 mod view;
 mod search;
 mod picker;
+mod library;
 
 #[derive(Default)]
 struct Engine {
@@ -506,7 +515,8 @@ impl Engine {
         }
         let book = self.live.as_ref().ok_or("请重新打开账本")?;
         let next = match op {
-            "pickCategory" => return bytes(&picker::choices(q)),
+            "categoryPreview" => return bytes(&book.impact(q)?),
+            "pickCategory" => return bytes(&book.pick(q)),
             "view" => return bytes(&book.view(q)?),
             "batchTotals" | "batchPreview" | "batchDelete" => {
                 let mut keys = Vec::new();

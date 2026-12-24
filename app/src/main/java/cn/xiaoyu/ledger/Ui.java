@@ -58,11 +58,11 @@ abstract class Ui extends Activity {
   static final int[] INCOME_CHART = {
     MINT, 0xff39ad72, 0xff9beabf, 0xff36c792, 0xff71bc72, 0xffc1efad, 0xff4f9e86
   };
-  static final String[] STYLES = {"微信", "储蓄卡", "现金", "银行", "钱包", "其他", "支付宝", "信用卡"};
+  static final String[] STYLES = {"微信", "储蓄卡", "现金", "存折", "钱包", "其他", "支付宝", "信用卡"};
   static final String[] EXAMPLES = {
-    "微信 · 零钱", "招商银行 · 工资卡", "随身现金", "工商银行 · 储蓄", "云闪付 · 日用", "旅行备用金", "支付宝 · 余额", "中信信用卡 · 尾号 0628"
+    "微信 · 零钱", "招商银行 · 工资卡", "随身现金", "工商银行 · 存折", "云闪付 · 日用", "旅行备用金", "支付宝 · 余额", "中信信用卡 · 尾号 0628"
   };
-  static final String[] SYMBOLS = {"chat", "card", "cash", "bank", "wallet", "star", "ali", "card"};
+  static final String[] SYMBOLS = {"chat", "card", "cash", "passbook", "wallet", "star", "ali", "card"};
   static final int[] TINTS = {
     0xff38cc83, 0xff619eff, AMBER, RED, PURPLE, 0xff78c8e5, BLUE, 0xffee83ab
   };
@@ -225,8 +225,35 @@ abstract class Ui extends Activity {
     return l;
   }
 
+  // Center visible ink within the padded area after auto-sizing. Keep multiline,
+  // styled and truncated text on Android's normal layout and baseline.
+  private final class Caption extends TextView {
+    private final Rect ink = new Rect();
+    Caption() { super(Ui.this); }
+
+    @Override protected void onDraw(Canvas canvas) {
+      Layout layout = getLayout();
+      CharSequence text = getText();
+      if (layout == null || layout.getLineCount() != 1 || layout.getEllipsisCount(0) != 0
+          || !(text instanceof String) || text.length() == 0
+          || (getGravity() & VERTICAL_GRAVITY_MASK) != CENTER_VERTICAL) {
+        super.onDraw(canvas);
+        return;
+      }
+      String label = (String) text;
+      getPaint().getTextBounds(label, 0, label.length(), ink);
+      float center = (getHeight() + getCompoundPaddingTop() - getCompoundPaddingBottom()) * .5f;
+      int dy = Math.round(center - getBaseline() - ink.exactCenterY());
+      if (ink.isEmpty() || Math.abs(dy) > getTextSize() * .18f) dy = 0;
+      int saved = canvas.save();
+      canvas.translate(0, dy);
+      super.onDraw(canvas);
+      canvas.restoreToCount(saved);
+    }
+  }
+
   TextView txt(String title, float size, int color, boolean bold) {
-    TextView v = new TextView(this);
+    TextView v = new Caption();
     v.setTextColor(color);
     v.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
     v.setText(title);
@@ -354,23 +381,7 @@ abstract class Ui extends Activity {
   // Gravity centers a font line, which includes its unused descender area.
   // Center the visible glyphs after Android has selected the final auto-size.
   TextView opticalCaption(String label, int tint) {
-    TextView v = new TextView(this) {
-      private final Rect ink = new Rect();
-      @Override protected void onDraw(Canvas canvas) {
-        Layout line = getLayout();
-        if (line == null || line.getLineCount() != 1 || line.getEllipsisCount(0) > 0) {
-          super.onDraw(canvas);
-          return;
-        }
-        getPaint().getTextBounds(label, 0, label.length(), ink);
-        float x = getWidth() * .5f - getCompoundPaddingLeft() - line.getLineLeft(0) - ink.exactCenterX();
-        float y = getHeight() * .5f - getBaseline() - ink.exactCenterY();
-        int save = canvas.save();
-        canvas.translate(x, y);
-        super.onDraw(canvas);
-        canvas.restoreToCount(save);
-      }
-    };
+    TextView v = new Caption();
     v.setText(label);
     v.setGravity(CENTER);
     v.setTextColor(tint);
@@ -550,6 +561,11 @@ abstract class Ui extends Activity {
 
   Dialog showPanel(String title, View body, View search, String positive, Runnable submit,
       boolean secondary, View footer) {
+    return showPanel(title, body, search, positive, submit, secondary, footer, null);
+  }
+
+  Dialog showPanel(String title, View body, View search, String positive, Runnable submit,
+      boolean secondary, View footer, View heading) {
     if (secondary) closePicker();
     else dismiss();
     Dialog d = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
@@ -566,7 +582,12 @@ abstract class Ui extends Activity {
     space(head, 5);
     LinearLayout titleRow = row();
     titleRow.setPadding(dp(5), 0, 0, 0);
-    grow(titleRow, one(title, 18, TEXT, true), 46);
+    if (heading == null) grow(titleRow, one(title, 18, TEXT, true), 46);
+    else {
+      d.setTitle(title);
+      grow(titleRow, heading, 46);
+      space(titleRow, 8);
+    }
     ImageView close = control("close", "关闭", d::dismiss);
     close.setBackground(box(FIELD, 20, 0));
     pad(close, 8, 8);
@@ -745,8 +766,9 @@ abstract class Ui extends Activity {
       @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int available = View.MeasureSpec.getSize(widthSpec);
         float scale = Math.max(1f, getResources().getConfiguration().fontScale);
-        int minCell = n == 3 ? 93 : n == 4 ? 62 : 50;
+        int minCell = n == 3 ? 93 : n == 4 ? 62 : n == 6 ? 48 : 50;
         int cols = Math.max(1, Math.min(n, (available + dp(6)) / Math.max(1, dp(minCell * scale + 6))));
+        if (n == 6 && count == 12 && cols == 5) cols = 4;
         if (cols != last) {
           last = cols;
           removeAllViews();

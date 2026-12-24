@@ -19,10 +19,11 @@ import org.json.*;
 public final class MainActivity extends Forms {
   ScrollView scroll, reader;
   LinearLayout titleBar, readerTitle, right;
-  View seam;
+  View seam, dockShade;
   final DetailPane detail = new DetailPane(this);
   int renderId;
   Art.Dock dock;
+  final AccountOrder order = new AccountOrder(this);
   ImageView addEntry;
   LinearLayout departing;
   LinearLayout content;
@@ -32,20 +33,44 @@ public final class MainActivity extends Forms {
   @Override
   void resumeBook() {
     super.resumeBook();
+    maybeStartEntry();
     tools.updates.onForeground();
   }
+  boolean pendingEntry;
+
+  void maybeStartEntry() {
+    if (locked || !foreground || data == null || saving) return;
+    if (recoveredDraft != null) {
+      JSONObject recovered = recoveredDraft;
+      recoveredDraft = null;
+      if (restoreDraft(recovered)) {
+        pendingEntry = false;
+        return;
+      }
+    }
+    if (!pendingEntry) return;
+    pendingEntry = false;
+    if (sheet == null && picker == null && !selecting && activeCount > 0)
+      quickEntry("out", true);
+  }
+
   QrSync codes;
 
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    if (state != null) savedDraft = state.getByteArray("entryDraft");
     tools = new Tools(this);
+    int start = tools.startPage();
+    if (start == 1 || start == 3) page = start;
+    pendingEntry = start == 4;
     codes = new QrSync(this);
     FrameLayout scene = new FrameLayout(this);
     app.addView(scene, new FrameLayout.LayoutParams(W, W));
     scene.setBackgroundColor(BG);
     scroll = new ScrollView(this);
     scroll.setVerticalScrollBarEnabled(false);
+    scroll.setOnDragListener(order);
     scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
     scroll.setFillViewport(true);
     scroll.setClipToPadding(false);
@@ -72,6 +97,12 @@ public final class MainActivity extends Forms {
     space(content, 14);
     add(content, txt("NeverLeak", 24, TEXT, true), H, H);
     scroll.addView(body, new FrameLayout.LayoutParams(W, H));
+    // Fade the scrolling content before it meets the system gesture handle.
+    dockShade = new View(this);
+    dockShade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+        new int[]{alpha(BG, 0), alpha(BG, 210), BG, BG}));
+    dockShade.setVisibility(View.GONE);
+    app.addView(dockShade);
     dock = new Art.Dock(this, this::go);
     dock.setVisibility(View.GONE);
     app.addView(dock, new FrameLayout.LayoutParams(W, dp(62), BOTTOM | CENTER_HORIZONTAL));
@@ -81,6 +112,18 @@ public final class MainActivity extends Forms {
     addEntry.setElevation(dp(2));
     pad(addEntry, 11, 11);
     act(addEntry, () -> go(4));
+    addEntry.setOnLongClickListener(v -> {
+      if (saving || data == null || locked) return false;
+      LinearLayout actions = col();
+      for (int i = 0; i < TYPES.length; i++) {
+        String type = TYPES[i];
+        if (i > 0) divider(actions);
+        full(actions, line(new String[]{"expense", "income", "转账"}[i],
+            new int[]{AMBER, MINT, PURPLE}[i], TITLES[i], "", () -> quickEntry(type, false)));
+      }
+      panel("记一笔", actions, null, null);
+      return true;
+    });
     addEntry.setVisibility(View.GONE);
     app.addView(addEntry, new FrameLayout.LayoutParams(dp(50), dp(50), BOTTOM | RIGHT));
     batchBar = row();
@@ -140,9 +183,58 @@ public final class MainActivity extends Forms {
 
   @Override
   public void onStop() {
+    forgetUndo();
+    pendingEntry = tools.startPage() == 4 && sheet == null && picker == null
+        && !saving && !selecting && !locked;
     if (isLocked()) codes.stop();
     hinge.stop();
     super.onStop();
+  }
+
+  @Override
+  void positionDock() {
+    if (layout == null || dock == null) return;
+    int span = layout.master;
+    FrameLayout.LayoutParams bar = (FrameLayout.LayoutParams) dock.getLayoutParams();
+    FrameLayout.LayoutParams fab = (FrameLayout.LayoutParams) addEntry.getLayoutParams();
+    fab.width = fab.height = dp(low() ? 48 : 54);
+    int gap = dp(low() ? 6 : 9);
+    int width = Math.max(1, Math.min(span - dp(20), dp(dual() ? 436 : 392)));
+    bar.width = Math.max(1, width - fab.width - gap);
+    bar.height = dp(low() ? 50 : bottomSafe >= dp(40) ? 56 : 60);
+    bar.bottomMargin = bottomSafe + dp(low() ? 2 : bottomSafe > 0 ? 4 : 10);
+    FrameLayout.LayoutParams shade = new FrameLayout.LayoutParams(
+        span, bar.height + bar.bottomMargin, BOTTOM | LEFT);
+    shade.leftMargin = layout.start;
+    dockShade.setLayoutParams(shade);
+    bar.gravity = BOTTOM | LEFT;
+    bar.leftMargin = layout.start + (span - width) / 2;
+    fab.gravity = BOTTOM | LEFT;
+    fab.leftMargin = bar.leftMargin + bar.width + gap;
+    fab.bottomMargin = bar.bottomMargin + (bar.height - fab.height) / 2;
+    reader.setPadding(0, 0, 0, bottomSafe);
+    pad(addEntry, low() ? 10 : 12, low() ? 10 : 12);
+    FrameLayout.LayoutParams actions = new FrameLayout.LayoutParams(width, bar.height, BOTTOM | LEFT);
+    actions.leftMargin = bar.leftMargin;
+    actions.bottomMargin = bar.bottomMargin;
+    // Equal insets on every side keep the endcaps concentric, including in landscape.
+    int inset = low() ? 4 : 7;
+    pad(batchBar, inset, inset);
+    batchBar.setLayoutParams(actions);
+    dock.setLayoutParams(bar);
+    addEntry.setLayoutParams(fab);
+    if (data != null) {
+      showNavigation();
+      flow.place();
+      if (selecting) flow.update(selectedCount());
+    }
+  }
+
+  void showNavigation() {
+    dockShade.setVisibility(imeVisible ? View.GONE : View.VISIBLE);
+    dock.setVisibility(selecting || imeVisible ? View.GONE : View.VISIBLE);
+    addEntry.setVisibility(selecting || imeVisible ? View.GONE : View.VISIBLE);
+    batchBar.setVisibility(selecting && !imeVisible ? View.VISIBLE : View.GONE);
   }
 
   void setHinge(int x, int end) {
@@ -205,30 +297,7 @@ public final class MainActivity extends Forms {
       bar.setGravity(CENTER_VERTICAL);
     }
     seam.setLayoutParams(bounds(layout.detailStart, 1, 0, W));
-    FrameLayout.LayoutParams bar = (FrameLayout.LayoutParams) dock.getLayoutParams();
-    FrameLayout.LayoutParams fab = (FrameLayout.LayoutParams) addEntry.getLayoutParams();
-    fab.width = fab.height = dp(low() ? 46 : 54);
-    int gap = dp(8);
-    int width = Math.max(1, Math.min(span - dp(20), dp(dual() ? 436 : 392)));
-    bar.width = Math.max(1, width - fab.width - gap);
-    bar.height = dp(low() ? 50 : 62);
-    bar.bottomMargin = dp(low() ? 2 : 7);
-    bar.gravity = BOTTOM | LEFT;
-    bar.leftMargin = layout.start + (span - width) / 2;
-    fab.gravity = BOTTOM | LEFT;
-    fab.leftMargin = bar.leftMargin + bar.width + gap;
-    fab.bottomMargin = bar.bottomMargin + (bar.height - fab.height) / 2;
-    scroll.setPadding(0, 0, 0, bar.height + bar.bottomMargin + dp(4));
-    pad(addEntry, low() ? 10 : 12, low() ? 10 : 12);
-    FrameLayout.LayoutParams actions = new FrameLayout.LayoutParams(width, bar.height, BOTTOM | LEFT);
-    actions.leftMargin = bar.leftMargin;
-    actions.bottomMargin = bar.bottomMargin;
-    // Equal insets on every side keep the endcaps concentric, including in landscape.
-    int inset = low() ? 4 : 7;
-    pad(batchBar, inset, inset);
-    batchBar.setLayoutParams(actions);
-    dock.setLayoutParams(bar);
-    addEntry.setLayoutParams(fab);
+    positionDock();
     sizeSheet();
     codes.resize();
     if (loaded && data != null && previous == page) {
@@ -406,6 +475,7 @@ public final class MainActivity extends Forms {
       return;
     }
     if (selecting) return;
+    forgetUndo();
     if (target == 4) {
       transaction(null, "", false);
       return;
@@ -442,9 +512,7 @@ public final class MainActivity extends Forms {
     previous = page;
     entering = animate && motion();
     if (selecting && (page != 1 || !scope.equals(scopeText()))) clearBatch();
-    dock.setVisibility(selecting ? View.GONE : View.VISIBLE);
-    addEntry.setVisibility(selecting ? View.GONE : View.VISIBLE);
-    batchBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+    showNavigation();
     markers.clear();
     if (selecting) buildBatchBar();
     flow.place();
@@ -483,8 +551,9 @@ public final class MainActivity extends Forms {
       body.animate().translationX(0).setDuration(300).setInterpolator(easing).start();
     }
 
+    maybeStartEntry();
     if (budgetAlert) {
-      if (data.optLong("budget") > 0 && data.optLong("exp") > data.optLong("budget"))
+      if (!hidden && data.optLong("budget") > 0 && data.optLong("exp") > data.optLong("budget"))
         note(month.getMonthValue() + " 月支出已超出预算");
       budgetAlert = false;
     }
@@ -520,14 +589,20 @@ public final class MainActivity extends Forms {
       word.setLetterSpacing(-.038f);
       grow(h, word, 45);
     } else grow(h, one(new String[] {"", "流水", "统计", "账户"}[page], 21, TEXT, true), 48);
-    {
+    if (page == 3) {
+      if (activeCount >= 2) {
+        add(h, toolbarAction("转账", "转账", () -> quickEntry("move", false)), H, 48);
+        space(h, 6);
+      }
+      add(h, toolbarAction("add", slim() ? "添加" : "添加账户", () -> account(null)), H, 48);
+    } else {
       LinearLayout date = row();
       boolean compact = paneWidth() < 305;
       date.setGravity(CENTER);
       date.setTag("period-selector");
       date.setBackground(new InsetDrawable(box(PANEL, 19, EDGE), 0, dp(5), 0, dp(5)));
       pad(date, compact ? 8 : 11, 0);
-      add(date, icon("calendar", 16, SKY), 16, 16);
+      add(date, icon("calendar", 15, SKY), 15, 28);
       space(date, 4);
       String period = all ? "全部日期" : !onDay.isEmpty() ? onDay.replace('-', '.') : month.toString().replace('-', '.');
       date.setContentDescription("选择日期范围，当前" + period);
@@ -535,7 +610,7 @@ public final class MainActivity extends Forms {
       caption.setGravity(CENTER);
       add(date, caption, !onDay.isEmpty() ? 81 : compact ? 56 : 61, 28);
       space(date, 4);
-      add(date, icon("down", 16, SUB), 16, 16);
+      add(date, icon("down", 16, SUB), 16, 28);
       add(h, act(date, this::monthPicker), H, 48);
     }
     full(content, h);
@@ -567,8 +642,8 @@ public final class MainActivity extends Forms {
     space(top, 2);
     ImageView hide = icon(hidden ? "hidden" : "eye", 34, 0xffdce5ff);
     hide.setContentDescription(hidden ? "显示金额" : "隐藏金额");
-    pad(hide, 8, 8);
-    add(top, act(hide, () -> save(obj("op", "hide"), "", null)), 34, 34);
+    pad(hide, 14, 14);
+    add(top, act(hide, () -> save(obj("op", "hide"), "", null)), 48, 48);
     grow(top, new Space(this), 1);
     TextView currency = txt("CNY", 11, 0xffe7edff, true);
     currency.setLetterSpacing(.12f);
@@ -585,7 +660,7 @@ public final class MainActivity extends Forms {
     if (str.contains("."))
       text.setSpan(new RelativeSizeSpan(.68f), str.indexOf('.'), str.length(), 0);
     balance.setText(text);
-    add(sea, balance, W, 54);
+    add(sea, balance, W, 50);
     if (accounts.length() == 0) {
       space(sea, 7);
       LinearLayout c = row();
@@ -595,36 +670,10 @@ public final class MainActivity extends Forms {
       space(c, 5);
       add(c, txt("添加第一个账户", 13, 0xff101629, true), H, H);
       add(sea, act(c, () -> account(null)), H, 38);
-    } else {
-      boolean transfer = page == 3 && accounts.length() >= 2;
-      String title = page == 3 ? (transfer ? "账户间转账" : "添加账户") : accounts.length() + " 个账户";
-      LinearLayout sub = row();
-      if (transfer) {
-        add(sub, icon("转账", 16, 0xffb0c6ff), 16, 16);
-        space(sub, 6);
-      }
-      add(sub, txt(title, 13, 0xffb0c6ff, true), H, H);
-      space(sub, 3);
-      add(sub, icon("right", 15, 0xffb0c6ff), 15, 15);
-      add(
-          sea,
-          act(
-              sub,
-              () -> {
-                if (page != 3) go(3);
-                else if (transfer) {
-                  Editor move = new Editor(null, "", false);
-                  move.type = "move";
-                  move.cat = "转账";
-                  move.show();
-                } else account(null);
-              }),
-          H,
-          34);
     }
-    space(sea, dual() ? 23 : 12);
+    space(sea, dual() ? 18 : 9);
     divider(sea);
-    space(sea, 14);
+    space(sea, 11);
     summary(sea);
     full(content, sea);
   }
@@ -650,7 +699,7 @@ public final class MainActivity extends Forms {
       if (stacked) add(part, line, slim() ? 72 : 92, 32);
       else full(part, line);
       space(part, 3);
-      TextView val = number(cash(sums[i]), 17, i == 1 ? MINT : i == 2 && sums[i] < 0 ? RED : TEXT);
+      TextView val = number(cash(sums[i]), 17, i == 1 ? MINT : !hidden && i == 2 && sums[i] < 0 ? RED : TEXT);
       if (stacked) {
         val.setGravity(END | CENTER_VERTICAL);
         grow(part, val, 34);
@@ -675,44 +724,36 @@ public final class MainActivity extends Forms {
     hero();
     space(content, 13);
     long budget = data.optLong("budget"), expense = data.optLong("exp"), left = budget - expense;
-    LinearLayout group = card();
-    pad(group, 15, 13);
-    LinearLayout l = row();
-    add(l, tile("target", budget > 0 && left < 0 ? RED : BLUE, 39), 39, 39);
-    space(l, 11);
-    LinearLayout body = col();
-    full(body, txt(month.getMonthValue() + " 月预算", 14, TEXT, true));
-    space(body, 4);
-    if (budget > 0) {
-      TextView remaining = number((left < 0 ? "已超出 " : "还可用 ") + cash(Math.abs(left)),
-          14, left < 0 ? RED : SKY);
-      add(body, remaining, W, 22);
-      space(body, 7);
-      add(body, new Art.Meter(this, hidden ? 0 : expense / (float) budget,
-          left < 0 ? RED : BLUE), W, 6);
-    } else {
-      full(body, txt("设置每月可用金额", 12, SUB, false));
+    LinearLayout budgetLine = row();
+    budgetLine.setBackground(box(PANEL, 16, EDGE));
+    pad(budgetLine, 14, 0);
+    int accent = !hidden && budget > 0 && left < 0 ? RED : SKY;
+    add(budgetLine, icon("target", 19, accent), 19, 19);
+    space(budgetLine, 8);
+    add(budgetLine, txt(month.getMonthValue() + " 月预算", 13, SUB, true), H, 52);
+    space(budgetLine, 10);
+    if (budget > 0 && !hidden && !slim() && money(left).length() <= 9) {
+      grow(budgetLine, new Art.Meter(this, expense / (float) budget, accent), 5);
+      space(budgetLine, 10);
     }
-    grow(l, body, H);
-    space(l, 6);
-    TextView link = number(budget > 0 ? "调整预算" : "设置预算", 14, SKY);
-    link.setGravity(CENTER);
-    add(l, link, 60, 36);
-    space(l, 3);
-    add(l, icon("right", 15, SKY), 15, 15);
-    full(group, l);
-    full(content, act(group, this::budget));
-    if (dual() && accounts.length() > 0 && safeHeight >= 440) {
+    TextView remaining = number(budget <= 0 ? "设置预算" : hidden ? cash(left)
+        : (left < 0 ? "超出 " : "剩余 ") + cash(Math.abs(left)), 14, accent);
+    remaining.setGravity(END | CENTER_VERTICAL);
+    grow(budgetLine, remaining, 48);
+    space(budgetLine, 3);
+    add(budgetLine, icon("right", 15, SUB), 15, 15);
+    full(content, act(budgetLine, this::budget));
+    if (dual() && activeCount > 0 && safeHeight >= 440) {
       section("账户余额", "管理", () -> go(3));
       LinearLayout box = card();
-      for (int i = 0; i < Math.min(3, accounts.length()); i++) {
+      for (int i = 0; i < Math.min(3, activeCount); i++) {
         JSONObject a = accounts.optJSONObject(i);
         int style = a.optInt("style");
         if (i > 0) divider(box);
         LinearLayout row = row();
-        add(row, tile(SYMBOLS[style], TINTS[style], 33), 33, 33);
+        add(row, tile(SYMBOLS[style], accountColor(a), 33), 33, 33);
         space(row, 9);
-        LinearLayout pair = moneyRow(one(a.optString("name"), 14, TEXT, true),
+        LinearLayout pair = moneyRow(one(name(a.optString("id")), 14, TEXT, true),
             cash(a.optLong("balance")), 16, TEXT);
         pair.setMinimumHeight(dp(56));
         grow(row, pair, H);
@@ -746,7 +787,7 @@ public final class MainActivity extends Forms {
 
   void empty(String t, String detail, String action, Runnable work) {
     LinearLayout stack = col();
-    pad(stack, 12, low() ? 12 : Math.max(28, Math.min(124, safeHeight / 7)));
+    pad(stack, 12, low() ? 12 : Math.max(16, Math.min(50, (safeHeight - 620) / 5)));
     stack.setGravity(CENTER);
     add(stack, tile("list", BLUE, 65), 65, 65);
     space(stack, 11);
@@ -787,9 +828,13 @@ public final class MainActivity extends Forms {
               + "一二三四五六日".charAt(LocalDate.parse(d).getDayOfWeek().getValue() - 1);
           if (page == 1 && !selecting) flow.group(content, d, caption);
           else full(content, txt(caption, 13, SUB, true));
-          space(content, 9);
+          space(content, 6);
         }
         card = col();
+        if (!compact) {
+          card.setBackground(box(PANEL, 17, 0));
+          pad(card, 11, 2);
+        }
         full(content, card);
         group = d;
       } else insetRule(card);
@@ -797,10 +842,11 @@ public final class MainActivity extends Forms {
           note = r.optString("note"),
           from = name(r.optString("a")),
           other = r.optString("b");
-      String title = note.isEmpty() ? category.replace("AI服务","AI 服务") : note;
+      String display = library.title(r.optString("kind"), category);
+      String title = note.isEmpty() ? display.replace("AI服务","AI 服务") : note;
       boolean related = r.optBoolean("related");
       LinearLayout l = row();
-      pad(l, 0, 9);
+      pad(l, 0, compact ? 9 : 10);
       String rid = r.optString("id");
       if (selecting && !compact) {
         detail.rows.put(rid, l);
@@ -811,7 +857,7 @@ public final class MainActivity extends Forms {
         space(l, 8);
       }
       int iconSize = selecting || slim() ? 34 : dual() ? 41 : 47;
-      add(l, tile(parentCat(category), colorFor(r.optString("kind"), category), iconSize), iconSize, iconSize);
+      add(l, tile(library.glyph(r.optString("kind"), category), colorFor(r.optString("kind"), category), iconSize), iconSize, iconSize);
       space(l, 11);
       LinearLayout text = col();
       full(text, note.isEmpty() && category.contains("、") ? txt(title, 16, TEXT, true) : one(title, 16, TEXT, true));
@@ -820,7 +866,7 @@ public final class MainActivity extends Forms {
           text,
           one(
               (related ? "关联 · " : "") + (compact ? dateText(d) + " · " : "")
-                  + (!note.isEmpty() ? category.replace("AI服务","AI 服务") + " · " : "")
+                  + (!note.isEmpty() ? display.replace("AI服务","AI 服务") + " · " : "")
                   + from
                   + (other.isEmpty() ? "" : " → " + name(other)),
               13,
@@ -859,7 +905,7 @@ public final class MainActivity extends Forms {
   String batchScope() {
     return (filter.isEmpty() ? "全部账户" : name(filter)) + " · " + (all ? "全部日期" : !onDay.isEmpty() ? onDay : monthText())
         + (kind.isEmpty() ? "" : " · " + TITLES[Arrays.asList(TYPES).indexOf(kind)])
-        + (category.isEmpty() ? "" : " · " + category)
+        + (category.isEmpty() ? "" : " · " + library.title(kind, category))
         + (query.isEmpty() ? "" : (literal ? " · 原文「" : " · 关联搜索「") + query + "」");
   }
 
@@ -1019,14 +1065,14 @@ public final class MainActivity extends Forms {
                                 !filter.isEmpty(), this::selectAccount), H);
     space(filters, 8);
     String label = kind.isEmpty() ? "类型与分类" : TITLES[Arrays.asList(TYPES).indexOf(kind)];
-    if (!category.isEmpty()) label = parentCat(category).equals("其他") ? label + " · " + category : category;
-    if (category.contains("、")) label = parentCat(category) + " · " + detailsOf(category).size() + " 项";
+    if (!category.isEmpty()) label = parentCat(category).equals("其他") ? label + " · " + library.title(kind, category) : library.title(kind, category);
+    if (category.contains("、")) label = library.name(kind, parentCat(category)) + " · " + detailsOf(category).size() + " 项";
     grow(filters, historyFilter(label, !kind.isEmpty(), this::categoryFilter), H);
     full(content, filters);
     space(content, 10);
 
     LinearLayout summary = card(), tools = row();
-    pad(summary, 14, 9);
+    pad(summary, 14, 5);
     LinearLayout title = col();
     full(title, txt(count + " 笔流水", 15, TEXT, true));
     if (!query.isEmpty()) {
@@ -1055,9 +1101,8 @@ public final class MainActivity extends Forms {
     }
     full(summary, tools);
     if (count > 0) {
-      space(summary, 8);
       divider(summary);
-      space(summary, 10);
+      space(summary, 6);
       LinearLayout totals = row();
       boolean stack = slim() || getResources().getConfiguration().fontScale > 1.25f
           || (!hidden && Math.max(data.optLong("income"), data.optLong("expense")) >= 1000000000L);
@@ -1180,7 +1225,7 @@ public final class MainActivity extends Forms {
       java.util.function.Consumer<String> open = group ->
           pickDetail(type, group, current, true, key -> filterBy(type, key));
       full(body, categoryHeading(type.equals("out") ? "支出分类" : "收入分类", () -> open.accept("")));
-      categoryGrid(body, type, current, open);
+      categoryGrid(body, type, current, true, open);
     }
     hint(body, "同一大类可选 3 个细分项，匹配任一项即显示。");
     panel("筛选流水", body, null, null);
@@ -1224,36 +1269,63 @@ public final class MainActivity extends Forms {
   }
 
   void wallet() {
-    hero();
-    section("我的账户", "添加账户", () -> account(null));
-    if (accounts.length() > 0) {
-      final int pageSize = 32;
-      if (accountOffset >= accounts.length()) accountOffset = 0;
+    LinearLayout balanceCard = card();
+    pad(balanceCard, 16, 10);
+    balanceCard.setBackground(gradient(0xff233955, PANEL, 20, EDGE));
+    LinearLayout label = row();
+    grow(label, txt("当前总余额  ·  CNY", 13, SUB, true), 36);
+    add(label, control(hidden ? "hidden" : "eye", hidden ? "显示金额" : "隐藏金额",
+        () -> save(obj("op", "hide"), "", null)), 40, 40);
+    full(balanceCard, label);
+    add(balanceCard, number("¥ " + cash(data.optLong("total")), 30, TEXT), W, 44);
+    if (accounts.length() > activeCount)
+      full(balanceCard, txt("含已归档账户余额", 12, SUB, false));
+    full(content, balanceCard);
+    order.rows.clear();
+    if (accounts.length() == 0)
+      empty("还没有账户", "添加一个账户，开始记录收支。", "添加第一个账户", () -> account(null));
+    else if (activeCount > 0) {
+      space(content, 15);
+      LinearLayout title = row();
+      grow(title, txt("我的账户", 17, TEXT, true), 42);
+      if (activeCount > 1) add(title, txt("长按拖动排序", 12, SUB, false), H, H);
+      full(content, title);
+    }
+    if (activeCount > 0) {
+      final int pageSize = AccountOrder.PAGE;
+
+      if (accountOffset >= activeCount) accountOffset = 0;
       JSONObject current = detail.choose(accounts, accountOffset,
-          Math.min(accountOffset + pageSize, accounts.length()), true);
+          Math.min(accountOffset + pageSize, activeCount), true);
       if (dual()) detail.account(current);
       LinearLayout card = col();
-      for (int i = accountOffset; i < Math.min(accountOffset + pageSize, accounts.length()); i++) {
+      for (int i = accountOffset; i < Math.min(accountOffset + pageSize, activeCount); i++) {
         JSONObject a = accounts.optJSONObject(i);
         int style = a.optInt("style");
         if (i != accountOffset) insetRule(card);
         LinearLayout r = row();
-        pad(r, 0, 14);
-        add(r, tile(SYMBOLS[style], TINTS[style], 47), 47, 47);
+        pad(r, 0, 11);
+        add(r, tile(SYMBOLS[style], accountColor(a), 43), 43, 43);
         space(r, 11);
         LinearLayout l = col();
-        full(l, one(a.optString("name"), 15, TEXT, true));
+        String id = a.optString("id");
+        full(l, one(name(id), 15, TEXT, true));
         space(l, 4);
-        full(l, one(STYLES[style] + " · " + a.optString("start") + " 起", 12, SUB, false));
+        String flags = (profile.pinned(id) ? "置顶 · " : "")
+            + (id.equals(profile.payment()) ? "默认付款 · " : "");
+        String descriptor = STYLES[style].equals(a.optString("name")) ?
+            a.optString("start") + " 起" : STYLES[style];
+        full(l, one(flags + descriptor, 12, flags.isEmpty() ? SUB : SKY, false));
         long total = a.optLong("balance");
-        grow(r, moneyRow(l, cash(total), 16, total < 0 ? RED : TEXT), H);
+        grow(r, moneyRow(l, cash(total), 16, !hidden && total < 0 ? RED : TEXT), H);
         space(r, 4);
         add(r, icon("right", 15, DIM), 15, 15);
         detail.bind(r, a, true);
+        order.bind(r, a.optString("id"));
         full(card, r);
       }
       full(content, card);
-      if (accounts.length() > pageSize) {
+      if (activeCount > pageSize) {
         space(content, 12);
         LinearLayout pager = row();
         if (accountOffset > 0)
@@ -1271,13 +1343,13 @@ public final class MainActivity extends Forms {
             txt(
                 (accountOffset / pageSize + 1)
                     + " / "
-                    + ((accounts.length() + pageSize - 1) / pageSize),
+                    + ((activeCount + pageSize - 1) / pageSize),
                 13,
                 SUB,
                 false);
         idx.setGravity(CENTER);
         grow(pager, idx, 44);
-        if (accountOffset + pageSize < accounts.length())
+        if (accountOffset + pageSize < activeCount)
           grow(
               pager,
               button(
@@ -1291,14 +1363,18 @@ public final class MainActivity extends Forms {
         full(content, pager);
       }
     }
-    if (accounts.length() == 0) nextPane();
+    if (accounts.length() > activeCount) {
+      space(content, 10);
+      full(content, button("已归档账户  ·  " + (accounts.length() - activeCount), false, this::archiveList));
+    }
+    if (activeCount == 0) nextPane();
     section("数据与设置", null, null);
     LinearLayout actions = card();
     full(actions, line("sync", BLUE, "跨设备同步", "发送文件或合并另一台手机的改动", tools::syncMenu));
     divider(actions);
     full(actions, line("folder", MINT, "备份与迁移", tools.status(), tools::backupMenu));
     divider(actions);
-    full(actions, line("safe", PURPLE, "安全与偏好", isLocked() ? "应用锁已开启 · 动效与更新" : "应用锁、动效与更新", tools::settings));
+    full(actions, line("safe", PURPLE, "安全与偏好", isLocked() ? "应用锁已开启 · 启动页面" : "启动页面、应用锁与更新", tools::settings));
     full(content, actions);
   }
 
@@ -1324,8 +1400,18 @@ public final class MainActivity extends Forms {
 
   void reports() {
     LinearLayout h = card();
-    pad(h, 14, 15);
+    pad(h, 16, 13);
     summary(h);
+    space(h, 10);
+    divider(h);
+    space(h, 10);
+    int days = data.optInt("elapsedDays");
+    LinearLayout caption = col();
+    full(caption, txt("日均支出", 15, TEXT, true));
+    space(caption, 3);
+    full(caption, txt(days == 0 ? "本月尚未开始" :
+        month.getMonthValue() + " 月 1 日至 " + days + " 日 · " + days + " 天", 12, SUB, false));
+    full(h, moneyRow(caption, days == 0 ? "—" : cash(data.optLong("dailyAverage")), 22, TEXT));
     full(content, h);
     if (hidden) {
       nextPane();
@@ -1380,7 +1466,7 @@ public final class MainActivity extends Forms {
         JSONArray entry = cats.optJSONArray(i);
         values[i] = entry.optLong(1);
         colors[i] =
-            inc ? INCOME_CHART[i % INCOME_CHART.length] : colorFor("out", entry.optString(0));
+            inc ? library.color("in", entry.optString(0), INCOME_CHART[i % INCOME_CHART.length]) : colorFor("out", entry.optString(0));
       }
       LinearLayout lead = row();
       pad(lead, 0, 12);
@@ -1405,7 +1491,9 @@ public final class MainActivity extends Forms {
         dot.setBackground(box(colors[i], 5, 0));
         add(r, dot, 9, 9);
         space(r, 9);
-        add(r, txt(key, 14, TEXT, true), H, H);
+        TextView categoryLabel = one(library.name(inc ? "in" : "out", key), 14, TEXT, true);
+        categoryLabel.setMaxWidth(dp(Math.min(160, paneWidth() / 3)));
+        add(r, categoryLabel, H, H);
         space(r, 8);
         add(
             r,
@@ -1440,16 +1528,20 @@ public final class MainActivity extends Forms {
       b.setGravity(CENTER_HORIZONTAL);
       String value = barLabel(series[i]);
       b.setContentDescription(m + (inc ? " 收入 " : " 支出 ") + cash(series[i]));
-      TextView amt = number(value, 11, SUB);
+      TextView amt = number(value, 11, i == 5 ? TEXT : SUB);
       amt.setAutoSizeTextTypeUniformWithConfiguration(7, 11, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
       amt.setGravity(CENTER);
       add(b, amt, W, 20);
       space(b, 6);
       View bar = new View(this);
-      bar.setBackground(gradient(i == 5 ? SKY : 0xff436680, i == 5 ? ACTION : 0xff294358, 5, 0));
+      int accent = inc ? MINT : SKY;
+      bar.setBackground(gradient(i == 5 ? accent : 0xff436680,
+          i == 5 ? (inc ? 0xff269a76 : ACTION) : 0xff294358, 5, 0));
       add(b, bar, 17, 3 + (int) (80 * series[i] / max));
       space(b, 8);
-      add(b, txt(m.getMonthValue() + "月", 12, i == 5 ? SKY : SUB, false), H, H);
+      TextView tick = number(m.getMonthValue() + "月", 12, i == 5 ? accent : SUB);
+      tick.setGravity(CENTER);
+      add(b, tick, W, 21);
       if (m.getYear() >= 1900)
         act(
             b,

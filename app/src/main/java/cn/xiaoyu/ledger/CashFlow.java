@@ -68,7 +68,7 @@ final class CashFlow {
     cancel();
     FrameLayout.LayoutParams bar = (FrameLayout.LayoutParams)a.batchBar.getLayoutParams();
     int extra = 0;
-    floating.setVisibility(a.selecting ? View.VISIBLE : View.GONE);
+    floating.setVisibility(a.selecting && !a.imeVisible ? View.VISIBLE : View.GONE);
     if (a.selecting) {
       int h = a.low() ? 19 : 24;
       int py = a.low() ? 3 : 7;
@@ -87,7 +87,7 @@ final class CashFlow {
       net.setContentDescription("净收支，点按查看已选流水日统计");
     }
     a.scroll.setClipToPadding(a.selecting);
-    a.scroll.setPadding(0, 0, 0, bar.bottomMargin + bar.height + a.dp(6) + extra);
+    a.scroll.setPadding(0, 0, 0, a.imeVisible ? 0 : bar.bottomMargin + bar.height + a.dp(6) + extra);
   }
 
   void update(int count) {

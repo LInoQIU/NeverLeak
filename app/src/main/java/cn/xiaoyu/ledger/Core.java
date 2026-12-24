@@ -106,6 +106,11 @@ final class Core {
       try {
         byte[] canonical = rpc(event, body);
         byte[] encrypted = Vault.seal(canonical);
+        String op = event.optString("op");
+        if (op.startsWith("category") && Vault.snapshots(c,"library-").isEmpty())
+          Vault.snapshot(c, "library", Vault.read(Vault.file(c)));
+        if ("categoryMerge".equals(op))
+          Vault.snapshot(c, "merge", Vault.read(Vault.file(c)));
         if ("batchDelete".equals(event.optString("op")))
           Vault.snapshot(c, "batch", Vault.read(Vault.file(c)));
         if ("apply".equals(event.optString("op")))

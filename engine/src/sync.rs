@@ -10,7 +10,7 @@ impl Book {
                     "微信",
                     "银行卡",
                     "现金",
-                    "银行",
+                    "存折",
                     "钱包",
                     "其他",
                     "支付宝",
@@ -23,8 +23,8 @@ impl Book {
                 "{} · {}  {}{}\n{}{}{}{}",
                 r.day,
                 match r.kind.as_str(){
-                  "in"=>format!("收入 · {}",r.cat),
-                  "out"=>format!("支出 · {}",r.cat),
+                  "in"=>format!("收入 · {}",self.display(&r.kind,&r.cat)),
+                  "out"=>format!("支出 · {}",self.display(&r.kind,&r.cat)),
                   _=>"转账".to_string()
                 },
                 match r.kind.as_str(){"in"=>"+","out"=>"−",_=>""},
@@ -38,6 +38,10 @@ impl Book {
                     format!(" · {}", r.note)
                 }
             ),
+            Some(Item::C(c)) => {
+                let (kind,path)=k[2..].split_once('/').unwrap();
+                format!("{}分类 {}{} · 关联词 {} · 顺序 {} · 图标 {} · 色值 {:06X}", if kind=="in"{"收入"}else{"支出"},self.display(kind,path),if c.hidden{"（隐藏）"}else{""}, c.alias,c.rank,c.icon,c.color & 0xffffff)
+            }
             Some(Item::B(v)) => format!("{} 预算 ¥ {}", &k[2..], money(*v)),
             None => "已删除".into(),
         }
@@ -200,6 +204,8 @@ impl Book {
                             "账户关联冲突"
                         } else if k.starts_with("a/") {
                             "账户冲突"
+                        } else if k.starts_with("c/") {
+                            "分类冲突"
                         } else if k.starts_with("b/") {
                             "预算冲突"
                         } else {
@@ -226,6 +232,9 @@ impl Book {
         }
         if replace || self.entries.is_empty() {
             out.hidden = other.hidden
+        }
+        if !replace && conflicts.is_empty() {
+            out.name_conflicts(self,q,preview,&mut conflicts)?;
         }
         let validation = out.validate(false);
         let mut changes = Vec::new();
