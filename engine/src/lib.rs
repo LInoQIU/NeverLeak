@@ -103,6 +103,10 @@ struct Account {
     base: i64,
     start: String,
     style: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    networks: Vec<String>,
+    #[serde(default,skip_serializing_if="String::is_empty")] currency:String,
+    #[serde(default,skip_serializing_if="fx::zero",rename="openingRate")] open_rate:i64,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -114,6 +118,8 @@ struct Row {
     value: i64,
     day: String,
     note: String,
+    #[serde(default,skip_serializing_if="Option::is_none")] fx:Option<fx::Leg>,
+    #[serde(default,skip_serializing_if="Option::is_none")] plan:Option<plans::Origin>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 enum Item {
@@ -121,6 +127,8 @@ enum Item {
     R(Row),
     B(i64),
     C(library::Category),
+    P(plans::Plan),
+    S(plans::Skipped),
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -269,7 +277,7 @@ impl Book {
                 }
                 b
             }
-            2 => serde_json::from_slice(raw).map_err(|_| "备份字段不匹配或数据不完整")?,
+            2 | 3 | 4 | 5 => serde_json::from_slice(raw).map_err(|_| "备份字段不匹配或数据不完整")?,
             v => {
                 return Err(format!(
                     "暂不支持账本版本 {v}。请先升级应用，原账本未变动。"
@@ -299,10 +307,11 @@ impl Book {
     }
     fn validate(&self, digest: bool) -> Res<()> {
         ok(
-            self.version == 2 && self.entries.len() <= 250000,
+            matches!(self.version, 2 | 3 | 4 | 5) && self.entries.len() <= 250000,
             "版本或记录数量超出支持范围",
         )?;
         self.validate_library()?;
+        if self.version >= 5 {self.validate_plans()?;}
         let mut names = Set::new();
         let mut ids = Set::new();
         let mut amount = 0i128;
@@ -311,6 +320,7 @@ impl Book {
             ok(
                 match ty {
                     "a" | "r" => id_ok(id) && ids.insert(id),
+                    "p" => self.version>=5 && id_ok(id),
                     "b" => month_ok(id),
                     "c" => !id.is_empty(),
                     _ => false,
@@ -329,6 +339,8 @@ impl Book {
             }
             match &n.data {
                 Some(Item::A(a)) => {
+                    ok(card_networks::valid(a.style,&a.networks) && (a.networks.is_empty() || self.version>=3),
+                       "无效的卡组织设置")?;
                     ok(
                         ty == "a"
                             && a.style < 8
@@ -350,13 +362,17 @@ impl Book {
                             a.name
                         ),
                     )?;
+                    ok(fx::known(a.ccy()) && a.currency!="CNY" && (a.currency.is_empty() && a.open_rate==0 || !a.currency.is_empty() && self.version>=4 && (0..=9_999_999_999_999_999).contains(&a.open_rate)),"账户币种或期初汇率无效")?;
                     amount += i128::from(a.base).abs();
+                    if !a.currency.is_empty() && a.open_rate>0 {amount+=fx::convert(a.base,a.ccy(),"CNY",a.open_rate,fx::UNIT)?.abs()as i128;}
                 }
+                Some(Item::P(_)) => ok(self.version>=5 && ty=="p","计划编号无效")?,
+                Some(Item::S(_)) => ok(self.version>=5 && ty=="r","计划期次无效")?,
                 Some(Item::C(_)) => ok(ty=="c","分类编号无效")?,
                 Some(Item::B(v)) => ok(ty == "b" && (1..=LIMIT).contains(v), "预算金额无效")?,
                 Some(Item::R(r)) => {
                     ok(
-                        ty == "r"
+                        ty == "r" && (r.plan.is_none() || self.version>=5)
                             && valid_date(&r.day)
                             && (1..=LIMIT).contains(&r.value)
                             && r.note.encode_utf16().count() <= 100,
@@ -387,7 +403,7 @@ impl Book {
                             ),
                         )?;
                     }
-                    amount += i128::from(r.value)
+                    amount += fx::validate_row(self,r)?
                 }
                 None => {}
             }
@@ -404,6 +420,7 @@ impl Book {
             self.hidden = !self.hidden;
             return Ok(());
         }
+        if matches!(op, "planSave"|"planAction"|"planCatchUp"){self.write_plan(q)?; return self.validate(false)}
         let (key, data) = match op {
             "category" => (format!("c/{}/{}",s(q,"kind"),id), Some(Item::C(serde_json::from_value(q["item"].clone()).map_err(|_|"分类设置无效")?))),
             "categoryDelete" => (self.unused_category(s(q,"kind"),id)?, None),
@@ -411,25 +428,26 @@ impl Book {
             "categoryOrder" => return self.category_order(q),
             "account" => {
                 ok(day <= today, "开始日期不能晚于今天")?;
+                let style=q["style"].as_u64().and_then(|x|u8::try_from(x).ok()).ok_or("请选择账户类型")?;
+                let networks=card_networks::input(q, style, self.lookup(id))?;
+                let (currency,base,open_rate)=fx::account_fields(self,id,q)?;
                 (
                     format!("a/{id}"),
                     Some(Item::A(Account {
                         name: s(q, "name").trim().to_string(),
-                        base: if s(q, "amount").trim().is_empty() {
-                            0
-                        } else {
-                            cents(s(q, "amount"), true)?
-                        },
+                        base,currency,open_rate,
                         start: day.into(),
-                        style: q["style"]
-                            .as_u64()
-                            .and_then(|x| u8::try_from(x).ok())
-                            .ok_or("请选择账户类型")?,
+                        style, networks,
                     })),
                 )
             }
             "row" => {
                 ok(day <= today, "不能记录未来的流水")?;
+                let (value,fx)=fx::row_fields(self,q)?;
+                let existing=self.entries.get(&format!("r/{id}")).and_then(|n|n.data.as_ref());
+                let original=match existing{Some(Item::R(r))=>r.plan.as_ref().map(|p|(r,p)),_=>None};
+                if self.version >= 5 && id.len()==35 && id.strip_prefix("p52").is_some_and(|tail|tail.bytes().all(|c|c.is_ascii_hexdigit())) && !matches!(existing,Some(Item::R(_))){return Err("该编号保留给计划期次".into())}
+                if let Some((r,_))=original{ok(s(q,"a")==r.a && day==r.day && s(q,"kind")==r.kind && value==r.value,"已入账期次不能改账户、日期或金额，可调整备注、分类或历史汇率")?;}
                 (
                     format!("r/{id}"),
                     Some(Item::R(Row {
@@ -437,7 +455,7 @@ impl Book {
                         b: s(q, "b").into(),
                         kind: s(q, "kind").into(),
                         cat: s(q, "cat").into(),
-                        value: cents(s(q, "amount"), false)?,
+                        value,fx,plan:original.map(|(_,p)|p.clone()),
                         day: day.into(),
                         note: s(q, "note").trim().into(),
                     })),
@@ -447,9 +465,10 @@ impl Book {
                 format!("b/{id}"),
                 Some(Item::B(cents(s(q, "amount"), false)?)),
             ),
-            "delete" if !id.starts_with("c/") => (id.to_string(), None),
+            "delete" if !id.starts_with("c/") && !id.starts_with("p/") => (id.to_string(), None),
             _ => return Err("无法识别的操作".into()),
         };
+        if data.is_none() { self.note_deleted_settlement(&key)?; }
         let prior = self.entries.get(&key);
         if data.is_none() {
             ok(
@@ -471,6 +490,8 @@ impl Book {
             stamp,
             prior.map(Node::lineage).unwrap_or_default(),
         )?;
+        if matches!(&n.data,Some(Item::A(a)) if !a.networks.is_empty()) {self.version=self.version.max(3);}
+        if matches!(&n.data,Some(Item::A(a)) if !a.currency.is_empty())||matches!(&n.data,Some(Item::R(r)) if r.fx.is_some()){self.version=self.version.max(4);}
         self.entries.insert(key, n);
         self.validate(false)
     }
@@ -480,6 +501,13 @@ mod view;
 mod search;
 mod picker;
 mod library;
+mod locale;
+mod card_networks;
+mod fx;
+mod plans;
+mod plan_math;
+mod csv_export;
+mod stats53;
 
 #[derive(Default)]
 struct Engine {
@@ -514,7 +542,12 @@ impl Engine {
             return Ok(Vec::new());
         }
         let book = self.live.as_ref().ok_or("请重新打开账本")?;
+        if op=="formatTransition" {return bytes(&json!({"live":book.version,"next":self.staged.as_ref().map_or(book.version,|n|n.version)}));}
         let next = match op {
+            "csvPage" => return bytes(&csv_export::page(book,q)?),
+            "stats53" | "stats53Rows" => return bytes(&book.stats53(q)?),
+            "planView" => return bytes(&book.plan_view(q)?),
+            "planPreview" => return bytes(&book.plan_preview(q)?),
             "categoryPreview" => return bytes(&book.impact(q)?),
             "pickCategory" => return bytes(&book.pick(q)),
             "view" => return bytes(&book.view(q)?),
@@ -527,6 +560,7 @@ impl Engine {
                 ok(report["proof"] == q["proof"], "选中流水已变化，请重新核对")?;
                 let mut out = book.clone();
                 for key in keys {
+                    out.note_deleted_settlement(&key)?;
                     let n = out.entries.get_mut(&key).ok_or("未找到选中流水")?;
                     *n = Node::new(&key, None, n.order, n.lineage())?;
                 }
@@ -588,7 +622,9 @@ mod android {
         let run = || -> Res<Vec<u8>> {
             let raw = env.convert_byte_array(request).map_err(|_| "内存不足")?;
             let message: V = serde_json::from_slice(&raw).map_err(|_| "请求无效")?;
+            if s(&message,"op")=="fxMath"{return bytes(&fx::math(&message)?);}
             let payload = env.convert_byte_array(body).map_err(|_| "文件读取失败")?;
+            if s(&message,"op")=="fxFeed"{return bytes(&fx::feed(&payload,message["now"].as_i64().unwrap_or(0))?);}
             ENGINE
                 .lock()
                 .map_err(|_| "请重新启动")?

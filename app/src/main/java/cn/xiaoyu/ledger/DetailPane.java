@@ -57,7 +57,7 @@ final class DetailPane {
       else entryId = id;
       if (!a.dual()) {
         if (wallet) a.details(item);
-        else a.transaction(item, "", false);
+        else ReceiptUi.openEntry(a,item);
         return;
       }
       if (row == selectedView) {
@@ -124,23 +124,12 @@ final class DetailPane {
   }
 
   void entry(JSONObject r) {
-    LinearLayout panel = start("流水详情", "编辑", () -> a.transaction(r, "", false));
-    String type = r.optString("kind"), cat = r.optString("cat");
-    boolean move = type.equals("move"), income = type.equals("in");
-    String sign = move ? "" : income ? "+" : "−";
-    LinearLayout card = balance(a.library.glyph(type, cat), a.colorFor(type, cat),
-        move ? "转账" : income ? "收入" : "支出",
-        (a.hidden ? "" : sign) + "¥ " + a.cash(r.optLong("value")),
-        move ? PURPLE : income ? MINT : TEXT);
-    if (!move) field(card, "分类", a.library.title(type, cat).replace("AI服务", "AI 服务"));
-    field(card, move ? "转出账户" : "账户", a.name(r.optString("a")));
-    if (move) field(card, "转入账户", a.name(r.optString("b")));
-    field(card, "日期", r.optString("day"));
-    field(card, "备注", r.optString("note"));
-    a.full(panel, card);
+    LinearLayout panel = start(Lang.t("流水详情"), Lang.t("编辑"), () -> a.transaction(r, "", false));
+    String type=r.optString("kind"),cat=r.optString("cat");
+    ReceiptUi.entry(a,panel,r);
     a.space(panel, 14);
-    a.full(panel, a.button("复制到今天", false, () -> a.transaction(r, "", true)));
-    if (r.optBoolean("related")) a.hint(panel, "这笔流水通过分类关联匹配。");
+    a.full(panel, a.button(Lang.t("复制到今天"), false, () -> a.transaction(r, "", true)));
+    if (r.optBoolean("related")) a.hint(panel, Lang.t("这笔流水通过分类关联匹配。"));
 
     // Compare only rows from the active result page, respecting every search filter.
     JSONArray page = a.data.optJSONArray("rows"), peers = new JSONArray();
@@ -154,9 +143,9 @@ final class DetailPane {
     if (peers.length() > 0) {
       a.space(panel, 21);
       LinearLayout head = a.row();
-      a.grow(head, a.one("本页其他" + a.library.name(type, group) + (move ? "" : income ? "收入" : "支出"),
+      a.grow(head, a.one(Lang.either("本页同类流水","More in this category on this page"),
           15, TEXT, true), 36);
-      a.add(head, a.txt(peers.length() + " 笔", 13, SUB, false), H, H);
+      a.add(head, a.txt(Lang.entries(peers.length()), 13, SUB, false), H, H);
       a.full(panel, head);
       a.entries(panel, peers, true);
     }
@@ -178,11 +167,11 @@ final class DetailPane {
   }
 
   void batch() {
-    LinearLayout panel = start("已选 " + a.selectedCount() + " 笔", null, null);
+    LinearLayout panel = start(Lang.t("已选 ") + Lang.entries(a.selectedCount()), null, null);
     LinearLayout card = a.card();
     a.pad(card, 15, 16);
     a.full(card, a.txt(a.batchScope(), 14, TEXT, true));
-    a.hint(card, "全选包含筛选范围内的全部 " + a.data.optInt("matches") + " 笔，跨页保留选择。");
+    a.hint(card, Lang.allMatching(a.data.optInt("matches")));
     a.full(panel, card);
     JSONArray rows = a.data.optJSONArray("rows"), selected = new JSONArray();
     for (int i = 0; i < rows.length(); ++i) {
@@ -190,38 +179,41 @@ final class DetailPane {
       if (a.inverse != a.marks.contains(r.optString("id"))) selected.put(r);
     }
     a.space(panel, 18);
-    a.full(panel, a.txt("本页已选 " + selected.length() + " 笔", 15, SUB, true));
+    a.full(panel, a.txt(Lang.t("本页已选 ") + Lang.entries(selected.length()), 15, SUB, true));
     a.entries(panel, selected, true);
   }
 
   void account(JSONObject item) {
     String id = item.optString("id");
     int style = item.optInt("style");
-    LinearLayout panel = start("账户详情", "编辑", () -> a.account(item));
+    LinearLayout panel = start(Lang.t("账户详情"), Lang.t("编辑"), () -> a.account(item));
     long current = item.optLong("balance");
-    LinearLayout card = balance(SYMBOLS[style], a.accountColor(item), a.name(id),
-        "¥ " + a.cash(current), !a.hidden && current < 0 ? RED : TEXT);
-    field(card, "币种", "人民币 · CNY");
-    field(card, "开始日期", item.optString("start"));
-    field(card, "期初余额", a.cash(item.optLong("base")));
+    LinearLayout card = balance(a.accountGlyph(item), a.accountColor(item), a.name(id),
+        FxUi.label(a,FxUi.ccy(item),current,true), !a.hidden && current < 0 ? RED : TEXT);
+    java.util.List<String> networks=CardNetworkUi.read(item.optJSONArray("networks"));
+    if(CardNetworks.eligible(style)&&!networks.isEmpty())a.full(card,CardNetworkUi.caption(a,Lang.either("卡组织","Card networks"),networks,"",SUB));
+    field(card,Lang.t("币种"),FxCurrency.name(FxUi.ccy(item))+" · "+FxUi.ccy(item));
+    if(!FxUi.ccy(item).equals(FxRates.base(a)))field(card,FxUi.tr("当前估值","Current estimate"),FxUi.estimate(a,item));
+    field(card, Lang.t("开始日期"), Lang.displayDate(java.time.LocalDate.parse(item.optString("start"))));
+    field(card,Lang.t("期初余额"),FxUi.label(a,FxUi.ccy(item),item.optLong("base"),true));
     a.full(panel, card);
     a.space(panel, 14);
-    a.full(panel, a.button("用此账户记账", true, () -> a.transaction(null, id, false)));
+    a.full(panel, a.button(Lang.t("用此账户记账"), true, () -> a.transaction(null, id, false)));
     a.space(panel, 8);
-    a.full(panel, a.button("账户偏好", false, () -> a.preferences(item)));
+    a.full(panel, a.button(Lang.t("账户偏好"), false, () -> a.preferences(item)));
     if (a.activeCount > 1) {
       a.space(panel, 8);
-      a.full(panel, a.button("转出", false, () -> a.transferFrom(id)));
+      a.full(panel, a.button(Lang.t("转出"), false, () -> a.transferFrom(id)));
     }
     a.space(panel, 15);
     LinearLayout title = a.row();
-    a.grow(title, a.act(a.one(a.month.getMonthValue() + " 月流水  ⌄", 16, TEXT, true),
+    a.grow(title, a.act(a.one(Lang.shortMonth(a.month) + Lang.either("流水  ⌄"," transactions  ⌄"), 16, TEXT, true),
         a::monthPicker), 48);
-    a.add(title, a.toolbarAction("calendar", "全部日期", () -> a.list(id, "", "", true)), H, 48);
+    a.add(title, a.toolbarAction("calendar", Lang.t("全部日期"), () -> a.list(id, "", "", true)), H, 48);
     a.full(panel, title);
     LinearLayout rows = a.col();
     a.full(panel, rows);
-    a.hint(rows, "正在读取…");
+    a.hint(rows, Lang.t("正在读取…"));
     JSONObject request = a.request();
     put(request, "filter", id);
     put(request, "limit", 12);
@@ -234,10 +226,10 @@ final class DetailPane {
         a.runOnUiThread(() -> a.onceVisible(() -> {
           if (ticket != revision || a.page != 3 || !a.dual()) return;
           rows.removeAllViews();
-          if (response.optInt("matches") == 0) a.hint(rows, "这个月还没有流水");
+          if (response.optInt("matches") == 0) a.hint(rows, Lang.t("这个月还没有流水"));
           else a.entries(rows, response.optJSONArray("rows"), true);
           if (response.optInt("matches") > 12)
-            a.full(rows, a.button("查看整月流水", false, () -> a.list(id, "", "", false)));
+            a.full(rows, a.button(Lang.t("查看整月流水"), false, () -> a.list(id, "", "", false)));
           if (restoreAccountY > 0) {
             int y = restoreAccountY;
             a.reader.post(() -> { if (ticket == revision) a.reader.scrollTo(0, y); });
@@ -247,7 +239,7 @@ final class DetailPane {
         a.runOnUiThread(() -> a.onceVisible(() -> {
           if (ticket != revision || a.page != 3 || !a.dual()) return;
           rows.removeAllViews();
-          a.full(rows, a.button("重新读取流水", false, () -> account(item)));
+          a.full(rows, a.button(Lang.t("重新读取流水"), false, () -> account(item)));
         }));
       }
     });

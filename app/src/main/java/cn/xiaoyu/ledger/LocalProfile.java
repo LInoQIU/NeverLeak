@@ -79,4 +79,5 @@ final class LocalProfile {
     put(target, type, next);
     return new LocalProfile(target);
   }
+
 }

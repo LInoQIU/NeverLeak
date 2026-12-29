@@ -122,7 +122,7 @@ struct Term {
     expr: Option<CategoryExpr>,
     topup: Option<funding::Intent>,
 }
-pub(super) struct Query(Vec<Term>,bool);
+pub(super) struct Query(Vec<Term>,bool, Option<(&'static Vec<&'static str>,String)>);
 impl Query {
     pub fn new(text:&str,literal:bool,hidden:bool)->Self {
         let text=fold(text.trim());
@@ -162,7 +162,11 @@ impl Query {
             let topup = if literal {None} else {funding::Intent::parse(w)};
             queries.push(Term{text:w.to_owned(),amount,sign,rules,account_styles,expr,topup});
         }
-        Self(queries,literal)
+        // Exact displayed English category names supplement, but never replace, original text matches.
+        // Independent of display language, so changing languages does not alter a batch selection.
+        let translated=if literal || text.is_empty() || !text.is_ascii(){None}else{
+            locale::exact_keys(&text).map(|keys|(keys,text.clone()))};
+        Self(queries,literal,translated)
     }
     // None = excluded. Some(true) = at least one query term used an association.
     pub fn hit(&self,b:&Book,r:&Row,id:&str)->Option<bool>{
@@ -173,6 +177,11 @@ impl Query {
         let other=if r.b.is_empty(){String::new()}else{account(&r.b)};
         let (group, detail) = r.cat.split_once('·').unwrap_or((&r.cat, ""));
         let shown=fold(&b.display(&r.kind,&r.cat));
+        if let Some((keys,whole))=&self.2 {
+            if b.english_hit(r,keys) {
+                return Some(!(note.contains(whole) || a.contains(whole) || other.contains(whole) || shown.contains(whole)));
+            }
+        }
         let mut inferred=false;
         for term in &self.0 {
             let w=term.text.as_str();
@@ -198,7 +207,7 @@ impl Query {
             };
             if raw_category||contains(&note)||r.day.contains(w)||contains(&a)||contains(&other)
                 || (!term.amount.is_empty()&&(term.sign==0||r.net(id).signum()==term.sign)
-                       &&money(r.value).contains(&term.amount)){continue;}
+                       &&(fx::fmt(r.value,r.src()).contains(&term.amount)||r.fx.is_some()&&r.kind=="move"&&(fx::fmt(r.received(),r.dst()).contains(&term.amount)||r.fee()>0&&fx::fmt(r.fee(),r.src()).contains(&term.amount)))){continue;}
             if !self.1 && b.alias_hit(&r.kind,&r.cat,w){ inferred=true;continue; }
             if !term.account_styles.is_empty() && [&r.a,&r.b].iter().any(|key|
                 !key.is_empty() && b.lookup(key).is_some_and(|acc|term.account_styles.contains(&acc.style))) {

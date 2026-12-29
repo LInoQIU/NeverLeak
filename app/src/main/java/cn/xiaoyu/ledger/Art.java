@@ -70,6 +70,14 @@ final class Art {
       shade = linear(0, h * .38f, 0, h, 0x00131726, 0xc4192336, 0xff1c2837);
       glint = halo(w * .88f, h * .36f, w * .23f, 0x6f9abaff);
 
+      if (Theme53.light()) {
+        base=linear(0,0,w,h,0xffe3f1ff,0xffd9e8fa,0xffc8ddf4);
+        haze=halo(w*.96f,h*.12f,w*.64f,0x6e87c1f8);
+        fold=linear(w*.49f,h*.68f,w*.99f,h*.24f,0x153456dd,0x5593b8dc,0xc5e4f2ff,0xfff4fbff,0x8095b7e0,0x27374772);
+        edge=linear(w*.54f,h*.62f,w*.94f,h*.04f,0x003f59ec,0x6f7baadd,0xffeff9ff,0x254478af);
+        shade=linear(0,h*.38f,0,h,0x00eaf3fd,0xbfdceaf9,0xffd4e5f7);
+        glint=halo(w*.88f,h*.36f,w*.23f,0x77f4fbff);
+      }
       ribbon.reset();
       ribbon.moveTo(.26f * w, .78f * h);
       ribbon.cubicTo(w * .76f, h * .64f, w * .61f, -h * .18f, w * 1.09f, -h * .1f);
@@ -184,7 +192,7 @@ final class Art {
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
       if (w <= 0 || h <= 0) return;
-      core = linear(0, 0, w, 0, 0xff419aff, 0xff66dfff, 0xff51adff);
+      core = Theme53.light()?linear(0,0,w,0,BLUE,SKY,BUTTON_PRIMARY):linear(0,0,w,0,0xff419aff,0xff66dfff,0xff51adff);
       area = linear(0, 0, 0, h, 0x5534baff, 0x18299bf4, 0x002185e4);
       spot = halo(0, 0, u.dp(9), 0x832daaff);
     }
@@ -198,7 +206,7 @@ final class Art {
       points = v;
       pick = f;
       at = v.length - 1;
-      setContentDescription("每日余额，左右滑动查看");
+      setContentDescription(Lang.t("每日余额，左右滑动查看"));
     }
 
     float x(int i) {
@@ -279,16 +287,46 @@ final class Art {
       c.drawCircle(cx, cy, 2.4f * d, p);
     }
 
-    @Override
-    public boolean onTouchEvent(MotionEvent e) {
-      if (e.getActionMasked() == MotionEvent.ACTION_DOWN)
+    private int touchId = -1, axis;
+    private float startX, startY;
+
+    private void pointAt(float x) {
+      int index = Math.round((points.length - 1) * (x - u.dp(10)) /
+          Math.max(1, getWidth() - u.dp(20)));
+      index = Math.min(points.length - 1, Math.max(0, index));
+      if (index != at) { at = index; pick.accept(at); invalidate(); }
+    }
+    private void releaseTouch() {
+      touchId = -1;
+      axis = 0;
+      if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+    }
+    @Override public boolean onTouchEvent(MotionEvent e) {
+      int action = e.getActionMasked();
+      if (action == MotionEvent.ACTION_DOWN) {
+        touchId = e.getPointerId(0); startX = e.getX(); startY = e.getY(); axis=0;
+        // Wait only through platform touch slop, otherwise a diagonal scrub can
+        // be intercepted by the vertical parent before the direction is known.
         getParent().requestDisallowInterceptTouchEvent(true);
-      int i =
-          Math.round(
-              (points.length - 1) * (e.getX() - u.dp(10)) / Math.max(1, getWidth() - u.dp(20)));
-      at = Math.min(points.length - 1, Math.max(0, i));
-      pick.accept(at);
-      invalidate();
+        return true;
+      }
+      if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+        releaseTouch(); return true;
+      }
+      int index = e.findPointerIndex(touchId);
+      if (index < 0) return true;
+      float x=e.getX(index), y=e.getY(index);
+      if (action == MotionEvent.ACTION_MOVE) {
+        float dx=Math.abs(x-startX), dy=Math.abs(y-startY);
+        if (axis==0 && Math.max(dx,dy)>ViewConfiguration.get(u).getScaledTouchSlop()) {
+          axis = dx>dy ? 1 : 2;
+          if (axis==2) getParent().requestDisallowInterceptTouchEvent(false);
+        }
+        if (axis==1) pointAt(x);
+      } else if (action==MotionEvent.ACTION_UP) {
+        if (axis!=2) pointAt(x);
+        releaseTouch();
+      }
       return true;
     }
   }
@@ -319,7 +357,7 @@ final class Art {
       float deg = -90;
       for (int i = 0; i < values.length; i++) {
         float sweep = fraction * 360f * values[i] / sum;
-        p.setColor(colors[i]);
+        p.setColor(Theme53.categoryInk(colors[i]));
         float gap = values.length > 1 ? Math.min(3, sweep * .2f) : 0;
         c.drawArc(x - r, y - r, x + r, y + r, deg + gap / 2, sweep - gap, false, p);
         deg += sweep;
@@ -328,6 +366,7 @@ final class Art {
   }
 
   static final class Dock extends FrameLayout {
+    static final int RAIL_SIDE = 3; // horizontal inset for the capsule and its shadow
     final Ui u;
     final IntConsumer navigate;
     final RectF rail = new RectF(), lens = new RectF();
@@ -350,10 +389,10 @@ final class Art {
           new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline out) {
-              int m = u.dp(3);
+              int m = u.dp(RAIL_SIDE);
               if (v.getWidth() > 2 * m && v.getHeight() > 2 * m)
                 out.setRoundRect(
-                    m, m, v.getWidth() - m, v.getHeight() - m, (v.getHeight() - 2 * m) * .5f);
+                    m, 0, v.getWidth() - m, v.getHeight(), v.getHeight() * .5f);
             }
           });
       setElevation(a.dp(5));
@@ -363,7 +402,7 @@ final class Art {
       for (int i = 0; i < 4; i++) {
         int k = i;
         View target = new View(a);
-        target.setContentDescription(names[i]);
+        target.setContentDescription(Lang.t(names[i]));
         target.setFocusable(true);
         target.setSelected(i == 0);
         target.setOnClickListener(v -> callback.accept(k));
@@ -387,19 +426,26 @@ final class Art {
     protected void onSizeChanged(int w, int h, int ow, int oh) {
       super.onSizeChanged(w, h, ow, oh);
       if (w <= 0 || h <= 0) return;
-      surface = linear(0, 0, 0, h, 0xff293d50, 0xff233547, 0xff203142);
+      rebuild53(h);
+    }
+
+    void recolor53() { if(getHeight()>0) rebuild53(getHeight());refresh(); }
+    private void rebuild53(int h) {
+      surface = Theme53.light()?linear(0,0,0,h,0xfff5faff,0xffe5eff7,0xffdce8f2):linear(0,0,0,h,0xff293d50,0xff233547,0xff203142);
       edge = linear(0, 0, 0, h, 0x357bb4df, 0x0b7398bc, 0x193a5065);
       highlight = linear(0, 0, 0, h, 0x31a2dbff, 0x0f5bbaff, 0x00000000);
     }
 
     void refresh() {
+      for(int i=0;i<4;i++)getChildAt(i).setContentDescription(Lang.t(names[i]));
       invalidate();
     }
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
       float d = u.den, w = getWidth(), h = getHeight();
-      rail.set(3 * d, 3 * d, w - 3 * d, h - 3 * d);
+      float side = u.dp(RAIL_SIDE);
+      rail.set(side, 0, w - side, h);
       for (int i = 0; i < 4; i++) {
         getChildAt(i)
             .layout(
@@ -465,7 +511,7 @@ final class Art {
               rail.left + hw + 3 * d,
               Math.min(rail.right - 3 * d - hw, rail.left + w * (at + .5f)));
       lens.set(cx - hw, cy - hh, cx + hw, cy + hh);
-      p.setColor(Color.rgb(31, (int) (62 + lift * 13), (int) (85 + lift * 28)));
+      p.setColor(Theme53.light()?SELECTED:Color.rgb(31,(int)(62+lift*13),(int)(85+lift*28)));
       c.drawRoundRect(lens, hh, hh, p);
       p.setShader(highlight);
       c.drawRoundRect(lens, hh, hh, p);
@@ -474,24 +520,40 @@ final class Art {
       for (int i = 0; i < 4; i++) {
         float delta = at - i, hot = Math.max(0, 1 - Math.abs(delta));
         float x = rail.left + (i + .5f) * w + delta * hot * 8 * d;
+        String title = Lang.t(names[i]);
+        float baseline = 0;
+        if (!small) {
+          label.setTextSize(android.util.TypedValue.applyDimension(
+              android.util.TypedValue.COMPLEX_UNIT_SP, 10.8f + hot * .4f,
+              getResources().getDisplayMetrics()));
+          float available = Math.max(d, w - 2 * S4 * d), natural = label.measureText(title);
+          if (natural > available) label.setTextSize(label.getTextSize() * available / natural);
+          baseline = Math.min(cy + 16 * d, rail.bottom - S4 * d - label.descent());
+        }
         float y = cy - d * ((small ? 0 : 7.3f) + hot * lift * 1.7f);
         float half = d * (small ? 11 : 11.1f) * (1 + hot * (.06f + .10f * lift));
+        if (!small) {
+          // At larger font scales allow the icon to yield vertical space to its label.
+          float labelTop = baseline + label.ascent();
+          y = Math.min(y, labelTop - d - half);
+          y = Math.max(rail.top + half + d, y);
+        }
         int tint =
-            Color.rgb((int) (245 - 196 * hot), (int) (249 - 78 * hot), (int) (255 - 2 * hot));
+            Theme53.light()?Theme53Palette.blend(TEXT,SKY,hot):Color.rgb((int)(245-196*hot),(int)(249-78*hot),(int)(255-2*hot));
         icons[i].setTint(tint);
         icons[i].setAlpha(Math.round(255 * (1 - hot)));
         icons[i].setBounds(
             Math.round(x - half), Math.round(y - half), Math.round(x + half), Math.round(y + half));
         if (hot < 1) icons[i].draw(c);
         if (hot > 0) {
+          if(Theme53.light())active[i].setTint(SKY);else active[i].setTintList(null);
           active[i].setBounds(icons[i].getBounds());
           active[i].setAlpha(Math.round(255 * hot));
           active[i].draw(c);
         }
         if (!small) {
           label.setColor(tint);
-          label.setTextSize(d * (10.8f + hot * .4f));
-          c.drawText(names[i], x, cy + d * 16, label);
+          c.drawText(title, x, baseline, label);
         }
       }
     }

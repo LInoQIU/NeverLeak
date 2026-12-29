@@ -18,10 +18,10 @@ abstract class Forms extends Session {
 
   void accountChooser(
       String title, List<String> ids, String current, java.util.function.IntConsumer result) {
-    boolean payment = title.equals("默认付款账户");
+    boolean payment = title.equals(Lang.t("默认付款账户"));
     ListView list = new ListView(this);
     list.setDivider(null);
-    list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    scrollFeedback(list);
     list.setSelector(box(alpha(BLUE, 32), 16, 0));
     list.setDrawSelectorOnTop(true);
     list.setVerticalScrollBarEnabled(true);
@@ -35,7 +35,7 @@ abstract class Forms extends Session {
           String id = ids.get(i);
           JSONObject a = byId.get(id);
           String name =
-              id.isEmpty() ? payment ? "沿用上次选择" : "全部账户" : name(id) + " " + STYLES[a.optInt("style")];
+              id.isEmpty() ? payment ? Lang.t("沿用上次选择") : Lang.t("全部账户") : name(id) + " " + Lang.t(STYLES[a.optInt("style")]);
           if (name.toLowerCase(Locale.ROOT).contains(query)) matches.add(i);
         }
         notifyDataSetChanged();
@@ -63,7 +63,7 @@ abstract class Forms extends Session {
 
       public View getView(int pos, View convert, ViewGroup parent) {
         if (matches.isEmpty()) {
-          TextView empty = txt("没有找到相关账户", 15, SUB, false);
+          TextView empty = txt(Lang.t("没有找到相关账户"), 15, SUB, false);
           empty.setGravity(CENTER);
           pad(empty, 12, 22);
           return empty;
@@ -71,24 +71,24 @@ abstract class Forms extends Session {
         String id = ids.get(getItem(pos));
         boolean selected = current.equals(id);
         if (id.isEmpty() && payment)
-          return option("wallet", SKY, "沿用上次选择", "不固定付款账户", null, selected);
+          return option("wallet", SKY, Lang.t("沿用上次选择"), Lang.t("不固定付款账户"), null, selected);
         if (id.isEmpty())
           return option(
               "wallet",
               BLUE,
-              "全部账户",
-              accounts.length() + " 个账户 · 总余额",
-              cash(data.optLong("total")),
+              Lang.t("全部账户"),
+              Lang.accounts(accounts.length())+Lang.either(" · 总余额"," · Total balance"),
+              FxUi.total(Forms.this),
               selected);
         JSONObject a = byId.get(id);
         int style = a.optInt("style");
         return option(
-            SYMBOLS[style],
+            accountGlyph(a),
             accountColor(a),
             name(id),
-            STYLES[style] + (profile.archived(id) ? " · 已归档" :
-                profile.payment().equals(id) ? " · 默认付款" : ""),
-            cash(a.optLong("balance")),
+            Lang.t(STYLES[style]) + (profile.archived(id) ? Lang.t(" · 已归档") :
+                profile.payment().equals(id) ? Lang.t(" · 默认付款") : ""),
+            FxUi.balance(Forms.this,a),
             selected);
       }
     }
@@ -104,7 +104,7 @@ abstract class Forms extends Session {
         });
     EditText search = null;
     if (ids.size() >= 7) {
-      search = edit("搜索名称、类型或尾号", "", 48);
+      search = edit(Lang.t("搜索名称、类型或尾号"), "", 48);
       search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
       search.addTextChangedListener(
           new android.text.TextWatcher() {
@@ -124,18 +124,26 @@ abstract class Forms extends Session {
 
   String name(String id) {
     JSONObject a = byId.get(id);
-    if (a == null) return "未选择";
+    if (a == null) return Lang.t("未选择");
     String tail = profile.account(id).optString("tail");
     return a.optString("name") + (hidden || tail.isEmpty() ? "" : " · " + tail);
   }
 
+  private AccountIcons.Item accountBadge(JSONObject item) {
+    return AccountIcons.resolve(item.optInt("style"),profile.account(item.optString("id")).optString("institution"));
+  }
+
+  String accountGlyph(JSONObject item) {
+    return accountBadge(item).glyph();
+  }
+
   int accountColor(JSONObject item) {
     int color = profile.account(item.optString("id")).optInt("color");
-    return color == 0 ? TINTS[item.optInt("style")] : color;
+    return color != 0 ? color : accountBadge(item).color;
   }
 
   void persistProfile(LocalProfile next, String message) {
-    if (!profile.readable) { note("无法读取原有偏好，未覆盖"); return; }
+    if (!profile.readable) { note(Lang.t("无法读取原有偏好，未覆盖")); return; }
     work(() -> {
       next.write(this);
       return next;
@@ -148,13 +156,19 @@ abstract class Forms extends Session {
   }
 
   void setArchive(JSONObject a, boolean archived) {
+    if(archived && this instanceof MainActivity) {
+      ((MainActivity)this).plans.checkArchive(a, () -> persistArchive(a,true));
+    } else persistArchive(a,archived);
+  }
+
+  private void persistArchive(JSONObject a, boolean archived) {
     String id = a.optString("id");
     JSONObject item = profile.account(id);
     JSONObject updated = obj("tail", item.optString("tail"), "color", item.optInt("color"),
-        "pin", false, "archived", archived);
+        "pin", false, "archived", archived, "institution", item.optString("institution"));
     boolean wasDefault = profile.payment().equals(id);
     persistProfile(profile.change(id, updated, false), archived
-        ? wasDefault ? "已归档，已取消默认付款账户" : "账户已归档" : "账户已恢复");
+        ? wasDefault ? Lang.t("已归档，已取消默认付款账户") : Lang.t("账户已归档") : Lang.t("账户已恢复"));
   }
 
   private void noActiveAccount() {
@@ -163,33 +177,33 @@ abstract class Forms extends Session {
       return;
     }
     LinearLayout actions = col();
-    full(actions, line("folder", SKY, "恢复账户", "从已归档账户中选择", this::archiveList));
+    full(actions, line("folder", SKY, Lang.t("恢复账户"), Lang.t("从已归档账户中选择"), this::archiveList));
     divider(actions);
-    full(actions, line("add", SKY, "添加账户", "创建新的记账账户", () -> account(null)));
-    panel("所有账户都已归档", actions, null, null);
+    full(actions, line("add", SKY, Lang.t("添加账户"), Lang.t("创建新的记账账户"), () -> account(null)));
+    panel(Lang.t("所有账户都已归档"), actions, null, null);
   }
 
   void archiveList() {
     List<String> ids = new ArrayList<>();
     for (int i = activeCount; i < accounts.length(); i++)
       ids.add(accounts.optJSONObject(i).optString("id"));
-    accountChooser("已归档账户", ids, "", i -> details(byId.get(ids.get(i))));
+    accountChooser(Lang.t("已归档账户"), ids, "", i -> details(byId.get(ids.get(i))));
   }
 
   void choosePayment() {
-    if (activeCount == 0) { note("请先添加或恢复一个账户"); return; }
+    if (activeCount == 0) { note(Lang.t("请先添加或恢复一个账户")); return; }
     List<String> ids = new ArrayList<>();
     ids.add("");
     for (int i = 0; i < activeCount; i++) ids.add(accounts.optJSONObject(i).optString("id"));
-    accountChooser("默认付款账户", ids, profile.payment(), i -> {
+    accountChooser(Lang.t("默认付款账户"), ids, profile.payment(), i -> {
       String id = i == 0 ? profile.payment() : ids.get(i);
       if (id.isEmpty()) return;
-      persistProfile(profile.change(id, profile.account(id), i > 0), "已更新默认付款设置");
+      persistProfile(profile.change(id, profile.account(id), i > 0), Lang.t("已更新默认付款设置"));
     });
   }
 
   private EditText tailField(String value) {
-    EditText tail = edit("选填，最多 4 位数字", value, 4);
+    EditText tail = edit(Lang.t("选填，最多 4 位数字"), value, 4);
     tail.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     tail.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
     return tail;
@@ -202,11 +216,11 @@ abstract class Forms extends Session {
     full(body, one(a.optString("name"), 16, TEXT, true));
     space(body, 12);
     EditText tail = tailField(item.optString("tail"));
-    full(body, accountField("账户尾号", tail, null));
+    full(body, accountField(Lang.t("账户尾号"), tail, null));
     space(body, 12);
     int[] color = {item.optInt("color")};
-    int[] palette = {0, BLUE, 0xffad89ff, 0xffec839c, 0xffffac52, 0xff3bcbac, 0xff58bbd8, 0xff8c9bb5};
-    String[] names = {"跟随类型", "蓝", "紫", "粉", "橙", "青", "天蓝", "灰"};
+    int[] palette = {0, 0xff36a9fa, 0xffad89ff, 0xffec839c, 0xffffac52, 0xff3bcbac, 0xff58bbd8, 0xff8c9bb5};
+    String[] names = {Lang.either("图标原色","Icon color"), Lang.t("蓝"), Lang.t("紫"), Lang.t("粉"), Lang.t("橙"), Lang.t("青"), Lang.t("天蓝"), Lang.t("灰")};
     LinearLayout colors = col();
     full(body, colors);
     boolean[] flags = {profile.pinned(id), profile.payment().equals(id)};
@@ -217,21 +231,21 @@ abstract class Forms extends Session {
       public void run() {
         colors.removeAllViews();
         columns(colors, 4, palette.length, i -> {
-          int tint = i == 0 ? TINTS[a.optInt("style")] : palette[i];
+          int tint = i == 0 ? accountBadge(a).color : palette[i];
           boolean chosen = palette[i] == color[0];
           LinearLayout cell = col();
           cell.setGravity(CENTER);
           cell.setBackground(box(chosen ? alpha(tint, 42) : FIELD, 14, chosen ? tint : 0));
           cell.setSelected(chosen);
-          cell.setContentDescription(names[i] + (chosen ? "，已选择" : ""));
-          add(cell, tile(SYMBOLS[a.optInt("style")], tint, 32), 32, 32);
+          cell.setContentDescription(names[i] + (chosen ? Lang.t("，已选择") : ""));
+          add(cell, tile(accountGlyph(a), tint, 32), 32, 32);
           return act(cell, () -> { color[0] = palette[i]; run(); });
         }, 50);
         options.removeAllViews();
         for (int n = 0; n < 2; n++) {
           int k = n;
           if (n != 0) space(options, 8);
-          TextView option = chip(k == 0 ? "置顶" : "默认付款", flags[k], () -> {
+          TextView option = chip(k == 0 ? Lang.t("置顶") : Lang.t("默认付款"), flags[k], () -> {
             flags[k] = !flags[k];
             run();
           });
@@ -242,35 +256,37 @@ abstract class Forms extends Session {
       }
     };
     redraw.run();
-    hint(body, "第一种颜色跟随账户类型。偏好仅保存在本机，临时改选付款账户不会改变默认设置。");
+    hint(body, Lang.either("第一种颜色是图标原色。尾号、圆形图标和颜色只保存在这台设备上。临时选择付款账户不会改变默认账户。","The first color is the icon’s original color. Last digits, round icons and colors stay on this device. Choosing an account for one payment doesn’t change the default."));
     space(body, 10);
-    full(body, accountAction("folder", "归档账户", SUB, () ->
-        confirm("归档此账户？", "当前余额 " + cash(a.optLong("balance"))
-            + " 仍计入总资产。历史流水保留，新记账时隐藏此账户，置顶和默认付款将取消。",
-            "确认归档", () -> setArchive(a, true))));
-    panel("账户偏好", body, "保存偏好", () -> {
+    full(body, accountAction("folder", Lang.t("归档账户"), SUB, () ->
+        confirm(Lang.t("归档此账户？"), Lang.either("当前余额 ","The current balance of ") + FxUi.balance(Forms.this,a)
+            + Lang.either(" 仍计入总资产。已有流水会保留；新记账时不再显示该账户，并取消置顶和默认付款设置。"," remains in total assets. Past transactions stay available. This account will be hidden for new entries, unpinned, and removed as the default payment account."),
+            Lang.t("确认归档"), () -> setArchive(a, true))));
+    panel(Lang.t("账户偏好"), body, Lang.t("保存偏好"), () -> {
       String digits = tail.getText().toString();
-      if (!digits.matches("[0-9]{0,4}")) { note("请输入最多 4 位数字"); return; }
-      persistProfile(profile.change(id, obj("tail", digits, "color", color[0], "pin", flags[0]),
-          flags[1]), "账户偏好已保存");
+      if (!digits.matches("[0-9]{0,4}")) { note(Lang.t("请输入最多 4 位数字")); return; }
+      persistProfile(profile.change(id, obj("tail", digits, "color", color[0], "pin", flags[0], "institution", item.optString("institution")),
+          flags[1]), Lang.t("账户偏好已保存"));
     });
   }
 
   String dateText(String d) {
     LocalDate x = LocalDate.parse(d);
+    if (Lang.en && !x.equals(day) && !x.equals(day.minusDays(1)))
+      return x.format(java.time.format.DateTimeFormatter.ofPattern(x.getYear()==day.getYear()?"MMM d":"MMM d, yyyy",Lang.locale()));
     return x.equals(day)
-        ? "今天"
+        ? Lang.t("今天")
         : x.equals(day.minusDays(1))
-            ? "昨天"
-            : (x.getYear() == day.getYear() ? "" : x.getYear() + "年")
+            ? Lang.t("昨天")
+            : (x.getYear() == day.getYear() ? "" : x.getYear() + Lang.t("年"))
                 + x.getMonthValue()
-                + "月"
+                + Lang.t("月")
                 + x.getDayOfMonth()
-                + "日";
+                + Lang.t("日");
   }
 
   String monthText() {
-    return month.getYear() + " 年 " + month.getMonthValue() + " 月";
+    return Lang.month(month);
   }
 
   void list(String acc, String type, String cat, boolean anytime) {
@@ -302,8 +318,8 @@ abstract class Forms extends Session {
       boolean years;
       int yearPage;
       final TextView title = chip("", false, () -> { years = !years; yearPage = FIRST_YEAR + (year - FIRST_YEAR) / 20 * 20; draw(); });
-      final ImageView left = control("left", "上一年", () -> step(-1));
-      final ImageView right = control("right", "下一年", () -> step(1));
+      final ImageView left = control("left", Lang.t("上一年"), () -> step(-1));
+      final ImageView right = control("right", Lang.t("下一年"), () -> step(1));
 
       int start() { return yearPage; }
       boolean can(int d) {
@@ -322,7 +338,7 @@ abstract class Forms extends Session {
         icon.setClickable(enabled);
         icon.setAlpha(enabled ? 1f : .28f);
         icon.setBackground(box(FIELD, 24, 0));
-        icon.setContentDescription((d < 0 ? "上" : "下") + (years ? "一组年份" : "一年"));
+        icon.setContentDescription((d < 0 ? Lang.t("上") : Lang.t("下")) + (years ? Lang.t("一组年份") : Lang.t("一年")));
       }
       TextView cell(String text, boolean selected, boolean current, Runnable click) {
         TextView item = chip(text, selected, click);
@@ -335,13 +351,13 @@ abstract class Forms extends Session {
       void draw() {
         arrow(left, -1);
         arrow(right, 1);
-        title.setText(years ? start() + " – " + (start() + 19) : year + " 年");
+        title.setText(years ? start() + " – " + (start() + 19) : Lang.en ? String.valueOf(year) : year + " 年");
         android.graphics.drawable.Drawable arrow = getDrawable(Icons.get("down")).mutate();
         arrow.setTint(SKY);
         arrow.setBounds(0, 0, dp(16), dp(16));
         title.setCompoundDrawables(null, null, years ? null : arrow, null);
         title.setPadding(dp(years ? 8 : 24), 0, dp(8), 0);
-        title.setContentDescription(years ? "返回月份" : year + " 年，选择年份");
+        title.setContentDescription(years ? Lang.t("返回月份") : year + Lang.t(" 年，选择年份"));
         title.setTextColor(SKY);
         title.setBackground(box(alpha(BLUE, 24), 22, 0));
         title.setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -359,9 +375,9 @@ abstract class Forms extends Session {
           int shown = year;
           columns(grid, 3, 12, i -> {
             YearMonth m = YearMonth.of(shown, i + 1);
-            TextView v = cell((i + 1) + " 月", exact && m.equals(month), m.equals(now),
+            TextView v = cell(Lang.shortMonth(m), exact && m.equals(month), m.equals(now),
                 () -> chooseMonth(m, false));
-            v.setContentDescription(shown + " 年 " + (i + 1) + " 月" + (m.equals(now) ? "，本月" : ""));
+            v.setContentDescription(Lang.month(m) + (m.equals(now) ? Lang.t("，本月") : ""));
             return v;
           }, 48);
         }
@@ -384,37 +400,37 @@ abstract class Forms extends Session {
     space(footer, 12);
     LinearLayout shortcuts = row();
     if (page == 1) {
-      grow(shortcuts, chip("全部日期", all, () -> chooseMonth(month, true)), 48);
+      grow(shortcuts, chip(Lang.t("全部日期"), all, () -> chooseMonth(month, true)), 48);
       space(shortcuts, 10);
     }
-    grow(shortcuts, button("回到本月", true, () -> chooseMonth(YearMonth.now(), false)), 48);
+    grow(shortcuts, button(Lang.t("回到本月"), true, () -> chooseMonth(YearMonth.now(), false)), 48);
     full(footer, shortcuts);
     space(footer, 4);
-    showPanel(page == 1 ? "日期范围" : "选择月份", layout, null, null, null, false, footer);
+    showPanel(page == 1 ? Lang.t("日期范围") : Lang.t("选择月份"), layout, null, null, null, false, footer);
   }
 
   void budget() {
     long old = data.optLong("budget");
     LinearLayout body = col();
-    label(body, "支出上限 · 元");
+    label(body, FxUi.tr("支出上限（人民币）","Spending limit (CNY)"));
     EditText value = amount(old == 0 ? "" : fixed(old), false);
     full(body, value);
-    hint(body, "按所有账户本月支出计算。转账不占预算。");
+    hint(body,FxUi.tr("预算按记账时的人民币金额统计。转账只计手续费。未填汇率的外币支出另列，暂不占用预算。","Budgets use the CNY amounts recorded with each transaction. Only transfer fees count as spending. Foreign expenses without a rate are listed separately until you add one."));
     if (old > 0) {
       space(body, 13);
       full(
           body,
           button(
-              "移除预算", false, () -> save(obj("op", "delete", "id", "b/" + month), "预算已移除", null)));
+              Lang.t("移除预算"), false, () -> save(obj("op", "delete", "id", "b/" + month), Lang.t("预算已移除"), null)));
     }
     panel(
-        monthText() + "预算",
+        monthText() + Lang.t("预算"),
         body,
-        "保存预算",
+        Lang.t("保存预算"),
         () ->
             save(
                 obj("op", "budget", "id", month.toString(), "amount", amountText(value)),
-                "预算已更新",
+                Lang.t("预算已更新"),
                 null));
     focus(value);
   }
@@ -428,11 +444,11 @@ abstract class Forms extends Session {
     value.setMinimumHeight(dp(52));
     value.setIncludeFontPadding(false);
     value.setBackground(null);
-    pad(value, 0, 8);
+    pad(value, 0, S8);
     LinearLayout controls = row();
     controls.setBaselineAligned(false);
     grow(controls, value, H);
-    if (trailing != null) add(controls, trailing, 48, 48);
+    if (trailing != null) add(controls, trailing, HIT, HIT);
     LinearLayout field = new LinearLayout(this) {
       @Override protected void onMeasure(int widthSpec, int heightSpec) {
         float scale = getResources().getConfiguration().fontScale;
@@ -440,7 +456,8 @@ abstract class Forms extends Session {
         setOrientation(stack ? VERTICAL : HORIZONTAL);
         LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) label.getLayoutParams();
         l.width = stack ? W : dp(80 * Math.max(1f, scale));
-        l.topMargin = stack ? dp(10) : 0;
+        l.topMargin = stack ? dp(S12) : 0;
+        l.rightMargin = stack ? 0 : dp(S8);
         LinearLayout.LayoutParams c = (LinearLayout.LayoutParams) controls.getLayoutParams();
         c.width = stack ? W : 0;
         c.weight = stack ? 0 : 1;
@@ -449,7 +466,7 @@ abstract class Forms extends Session {
     };
     field.setGravity(CENTER_VERTICAL);
     field.setBaselineAligned(false);
-    field.setPadding(dp(14), 0, dp(trailing == null ? 14 : 4), 0);
+    field.setPadding(dp(S16), 0, dp(trailing == null ? S16 : S4), 0);
     full(field, label);
     full(field, controls);
     return field;
@@ -457,10 +474,10 @@ abstract class Forms extends Session {
 
   LinearLayout accountAction(String glyph, String title, int color, Runnable action) {
     LinearLayout item = row();
-    item.setMinimumHeight(dp(50));
-    pad(item, 14, 9);
+    item.setMinimumHeight(dp(HIT));
+    pad(item, S16, S8);
     add(item, icon(glyph, 20, color), 20, 20);
-    space(item, 10);
+    space(item, S12);
     grow(item, txt(title, 15, color == RED ? RED : TEXT, true), H);
     add(item, icon("right", 15, DIM), 15, 15);
     return act(item, action);
@@ -470,18 +487,38 @@ abstract class Forms extends Session {
     View rule = new View(this);
     rule.setBackgroundColor(alpha(TEXT, 24));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(W, 1);
-    p.setMargins(dp(14), 0, dp(14), 0);
+    p.setMargins(dp(S16), 0, dp(S16), 0);
     group.addView(rule, p);
   }
 
-  void account(JSONObject original) {
+  private View accountPickerArrow(){
+    // accountField reserves a 48dp trailing slot: the glyph, not the target, stays 16dp.
+    android.widget.FrameLayout slot=new android.widget.FrameLayout(this);
+    ImageView arrow=icon("right",16,DIM);
+    slot.addView(arrow,new android.widget.FrameLayout.LayoutParams(dp(16),dp(16),CENTER));
+    slot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    return slot;
+  }
+  private Dialog accountWindow;
+  private Runnable redrawAccount;
+  void refreshAccountLanguage(){
+    if(accountWindow!=null && accountWindow==sheet && accountWindow.isShowing() && redrawAccount!=null)redrawAccount.run();
+  }
+  void account(JSONObject original){ account(original,null); }
+  private void account(JSONObject original, JSONObject form) {
     boolean fresh = original == null;
     JSONObject existing = fresh ? obj() : original;
-    String key = existing.optString("id", uuid());
-    int[] style = {existing.optInt("style", 0)};
+    String key = form==null?existing.optString("id", uuid()):form.optString("id");
+    int[] style = {form==null?existing.optInt("style",0):form.optInt("style")};
+    final String[] currency={form==null?FxUi.ccy(existing):form.optString("currency",FxUi.ccy(existing))};
+    final JSONObject openRates=form!=null&&form.optJSONObject("openingDrafts")!=null?form.optJSONObject("openingDrafts"):obj();
+    String originalIcon=profile.account(key).optString("institution");
+    final String[] institution={form==null?originalIcon:form.optString("institution")};
+    // Form-local draft: moving temporarily to Cash hides the control, but switching back before Save restores it.
+    final List<String> networks=new ArrayList<>(CardNetworkUi.read((form==null?existing:form).optJSONArray("networks")));
     LinearLayout body = col(), swatches = col();
     space(body, 6);
-    full(body, txt("账户类型", 13, SUB, true));
+    full(body, txt(Lang.t("账户类型"), 13, SUB, true));
     space(body, 7);
     full(body, swatches);
     space(body, 14);
@@ -489,13 +526,44 @@ abstract class Forms extends Session {
     fields.setBackground(box(FIELD, 15, 0));
     fields.setClipToOutline(true);
     full(body, fields);
-    EditText name = edit("例如 " + EXAMPLES[style[0]], existing.optString("name"), 28);
+    EditText name = edit(Lang.t("例如 ") + Lang.t(EXAMPLES[style[0]]), existing.optString("name"), 28);
     name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
-    full(fields, accountField("账户名称", name, null));
+    full(fields, accountField(Lang.t("账户名称"), name, null));
+    LinearLayout currencyBox=col();accountDivider(fields);full(fields,currencyBox);
+    LinearLayout badge=col();
+    if(profile.readable){accountDivider(fields);full(fields,badge);}
+    LinearLayout networkGroup=col();full(fields,networkGroup);
+    Runnable networksRedraw=new Runnable(){
+      public void run(){
+        networkGroup.removeAllViews();
+        boolean visible=CardNetworks.eligible(style[0]);networkGroup.setVisibility(visible?View.VISIBLE:View.GONE);
+        if(!visible)return;
+        accountDivider(networkGroup);
+        String title=Lang.either("卡组织","Card networks");
+        TextView value=networks.isEmpty()?txt(Lang.either("未设置（选填）","Not set (optional)"),14,SUB,false)
+            :CardNetworkUi.caption(Forms.this,"",networks,"",TEXT);
+        View arrow=accountPickerArrow();
+        LinearLayout field=accountField(title,value,arrow);
+        field.setContentDescription(title+", "+(networks.isEmpty()?Lang.either("未设置","Not set"):CardNetworks.names(networks)));
+        full(networkGroup,act(field,()->CardNetworkUi.pick(Forms.this,networks,chosen->{networks.clear();networks.addAll(chosen);run();})));
+      }
+    };
+    Runnable badgeRedraw=new Runnable(){
+      public void run(){
+        badge.removeAllViews();
+        AccountIcons.Item i=AccountIcons.resolve(style[0],institution[0]);
+        String caption=Lang.either("机构图标","Institution icon");
+        String label=AccountIcons.get(institution[0])==null?Lang.either("跟随账户类型","Use account type icon"):i.title();
+        LinearLayout row=line(i.glyph(),i.color,caption,label,
+          ()->InstitutionPicker.show(Forms.this,institution[0],style[0],name.getText().toString(),value->{institution[0]=value;run();}));
+        pad(row,14,6);full(badge,row);
+      }
+    };
     Runnable redraw =
         new Runnable() {
           public void run() {
-            name.setHint("例如 " + EXAMPLES[style[0]]);
+            name.setHint(Lang.t("例如 ") + Lang.t(EXAMPLES[style[0]]));
+            badgeRedraw.run(); networksRedraw.run();
             swatches.removeAllViews();
             int[] order = {0, 6, 1, 7, 3, 2, 4, 5};
             columns(
@@ -505,16 +573,18 @@ abstract class Forms extends Session {
                 index -> {
                   int n = order[index];
                   boolean chosen = n == style[0];
+                  AccountIcons.Item typeIcon=AccountIcons.defaultForStyle(n);
                   LinearLayout l = col();
                   l.setGravity(CENTER);
+                  l.setMinimumHeight(dp(64));pad(l,S4,S4);
                   l.setBackground(
-                      box(chosen ? alpha(TINTS[n], 26) : FIELD, 14, chosen ? TINTS[n] : EDGE));
-                  add(l, icon(SYMBOLS[n], 22, TINTS[n]), 22, 22);
-                  space(l, 5);
-                  TextView type = one(STYLES[n], 12, chosen ? TEXT : SUB, chosen);
+                      box(chosen ? alpha(typeIcon.color, 26) : FIELD, 14, chosen ? typeIcon.color : EDGE));
+                  l.setSelected(chosen);
+                  add(l, tile(typeIcon.glyph(), typeIcon.color, 32), 32, 32);
+                  space(l, 3);
+                  TextView type = txt(Lang.t(STYLES[n]), 12, chosen ? TEXT : SUB, chosen);
                   type.setGravity(CENTER);
-                  type.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-                  add(l, type, W, 19);
+                  full(l,type);
                   return act(
                       l,
                       () -> {
@@ -522,40 +592,55 @@ abstract class Forms extends Session {
                         run();
                       });
                 },
-                64);
+                W);
           }
         };
     redraw.run();
     accountDivider(fields);
     TextView date = number(existing.optString("start", day.toString()), 16, TEXT);
+    showDate(date, existing.optString("start", day.toString()));
     date.setTypeface(Typeface.DEFAULT);
     ImageView calendar = icon("calendar", 20, SKY);
     pad(calendar, 14, 14);
-    full(fields, act(accountField("开始日期", date, calendar), () -> date(date)));
+    full(fields, act(accountField(Lang.t("开始日期"), date, calendar), () -> date(date)));
     accountDivider(fields);
-    EditText value = amount(fresh ? "" : fixed(existing.optLong("base")), true);
+    EditText value = amount(fresh ? "" : FxCurrency.format(existing.optLong("base"),currency[0],false), true);
     value.setTextSize(18);
-    value.setContentDescription("起始余额，单位元");
+    value.setContentDescription(Lang.t("起始余额")+" · "+currency[0]);
     value.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
     TextView plus = txt("±", 21, SKY, true);
     plus.setGravity(CENTER);
     plus.setBackground(box(Color.TRANSPARENT, 24, 0));
-    plus.setContentDescription("切换余额正负号");
+    plus.setContentDescription(Lang.t("切换余额正负号"));
     act(plus, () -> {
       String str = amountText(value);
       value.setText(str.startsWith("-") ? str.substring(1) : "-" + str);
       value.setSelection(value.length());
     });
-    full(fields, accountField("起始余额", value, plus));
+    full(fields, accountField(Lang.t("起始余额"), value, plus));
+    LinearLayout rateBox=col();full(fields,rateBox);
+    EditText openingFx=FxUi.decimal(this,"",openRates.optString(currency[0],FxCurrency.decimalRate(existing.optLong("openingRate"))));
+    Runnable currencyDraw=new Runnable(){public void run(){
+      currencyBox.removeAllViews();rateBox.removeAllViews();
+      String c=currency[0];TextView val=txt(c+" · "+FxCurrency.name(c),14,TEXT,true);
+      LinearLayout row=accountField(Lang.t("币种"),val,fresh?accountPickerArrow():null);
+      row.setContentDescription(Lang.t("币种")+", "+c+", "+FxCurrency.name(c));
+      full(currencyBox,fresh?act(row,()->FxUi.choose(Forms.this,Lang.t("币种"),c,selected->{
+        put(openRates,c,openingFx.getText().toString());currency[0]=selected;openingFx.setText(openRates.optString(selected));run();})):row);
+      value.setContentDescription(Lang.t("起始余额")+" · "+c);value.setHint(FxCurrency.digits(c)==0?"0":"0.00");
+      if(!c.equals("CNY")){accountDivider(rateBox);LinearLayout inner=col();pad(inner,14,8);full(rateBox,inner);
+        String title=FxUi.tr("期初汇率（选填）","Opening rate (optional)");full(inner,txt(title,13,SUB,true));
+        full(inner,FxUi.rateRow(Forms.this,openingFx,c,"CNY",title));}
+    }};currencyDraw.run();
     EditText tail = fresh && profile.readable ? tailField("") : null;
     if (tail != null) {
       accountDivider(fields);
-      full(fields, accountField("本机尾号", tail, null));
+      full(fields, accountField(Lang.either("账户尾号（仅本机）","Last digits (this device)"), tail, null));
       value.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
     }
     name.setNextFocusForwardId(value.getId());
     name.setNextFocusDownId(value.getId());
-    TextView help = txt("填写开始日首笔流水前的余额（元）。\n负债可填负数，留空按 0 计算。", 12, SUB, false);
+    TextView help = txt(FxUi.tr("期初余额按账户币种填写。留空表示零，欠款可填负数。账户建好后不能更改币种。外币期初汇率可以暂不填；补填前，期初余额不会计入历史估值。","Enter the opening balance in the account currency. Leave it blank for zero or use a negative amount for debt. You can’t change the currency later. If you leave the opening rate blank, the opening balance is excluded from historical valuations until you add it."), 12, SUB, false);
     help.setLineSpacing(dp(2), 1f);
     help.setPadding(dp(4), dp(8), dp(4), dp(3));
     full(body, help);
@@ -564,26 +649,30 @@ abstract class Forms extends Session {
       LinearLayout actions = col();
       actions.setBackground(box(FIELD, 15, 0));
       actions.setClipToOutline(true);
-      full(actions, accountAction("list", "管理关联流水", SKY, () -> list(key, "", "", true)));
+      full(actions, accountAction("list", Lang.t("管理关联流水"), SKY, () -> list(key, "", "", true)));
       accountDivider(actions);
-      full(actions, accountAction("trash", "删除账户", RED,
-          () -> confirm("删除账户？", "有关联流水时无法删除。可先在「管理关联流水」中批量处理。",
-              "删除", () -> save(obj("op", "delete", "id", "a/" + key),
-                  profile.payment().equals(key) ? "账户已删除，请重新选择默认付款账户" : "账户已删除",
+      full(actions, accountAction("trash", Lang.t("删除账户"), RED,
+          () -> confirm(Lang.t("删除账户？"), Lang.t("有关联流水时无法删除。可先在「管理关联流水」中批量处理。"),
+              Lang.t("删除"), () -> save(obj("op", "delete", "id", "a/" + key),
+                  profile.payment().equals(key) ? Lang.t("账户已删除，请重新选择默认付款账户") : Lang.t("账户已删除"),
                   () -> {
                     reset();
-                    if (profile.readable) updateLocal(profile.change(key, null, false), "账户已删除，本机偏好清理失败");
+                    if (profile.readable) updateLocal(profile.change(key, null, false), Lang.t("账户已删除，本机偏好清理失败"));
                   }))));
       full(body, actions);
     }
-    panel(
-        fresh ? "添加账户" : "编辑账户",
+    if(form!=null){
+      name.setText(form.optString("name")); value.setText(form.optString("amount"));showDate(date,form.optString("day"));
+      if(tail!=null)tail.setText(form.optString("tail"));
+    }
+    Dialog win=panel(
+        fresh ? Lang.t("添加账户") : Lang.t("编辑账户"),
         body,
-        fresh ? "创建账户" : "保存修改",
+        fresh ? Lang.t("创建账户") : Lang.t("保存修改"),
         () -> {
-          String start = date.getText().toString();
+          String start = isoDate(date);
           String digits = tail == null ? "" : tail.getText().toString();
-          if (!digits.matches("[0-9]{0,4}")) { note("尾号仅支持数字"); return; }
+          if (!digits.matches("[0-9]{0,4}")) { note(Lang.t("尾号仅支持数字")); return; }
           save(
               obj(
                   "op",
@@ -596,13 +685,19 @@ abstract class Forms extends Session {
                   amountText(value),
                   "day",
                   start,
-                  "style",
-                  style[0]),
-              fresh ? "账户已创建" : "账户已更新",
+                  "style",style[0],"currency",currency[0],"openingRate",currency[0].equals("CNY")?"":openingFx.getText().toString(),
+                  "networks",CardNetworks.eligible(style[0])?new JSONArray(networks):new JSONArray()),
+              fresh ? Lang.t("账户已创建") : Lang.t("账户已更新"),
               () -> {
+                if (profile.readable && (!originalIcon.equals(institution[0]) || fresh && !digits.isEmpty())) {
+                  JSONObject prefs=profile.account(key), item=obj(); 
+                  for(java.util.Iterator<String> it=prefs.keys();it.hasNext();){String k=it.next();put(item,k,prefs.opt(k));}
+                  put(item,"institution",institution[0]);
+                  if(fresh)put(item,"tail",digits);
+                  updateLocal(profile.change(key,item,profile.payment().equals(key)), Lang.either("账户已保存，本机图标或尾号未能保存","Account saved; local icon or last digits could not be saved."));
+                  InstitutionPicker.remember(Forms.this,institution[0]);
+                }
                 if (fresh) {
-                  if (!digits.isEmpty()) updateLocal(profile.change(key, obj("tail", digits), false),
-                      "账户已创建，尾号未能保存");
                   reset();
                   onDay = "";
                   month = YearMonth.from(LocalDate.parse(start));
@@ -610,30 +705,41 @@ abstract class Forms extends Session {
                 }
               });
         });
+    accountWindow=win;
+    redrawAccount=()->{put(openRates,currency[0],openingFx.getText().toString());account(original,obj("currency",currency[0],"openingDrafts",openRates,"id",key,"style",style[0],"institution",institution[0],"networks",new JSONArray(networks),"name",name.getText().toString(),
+        "amount",value.getText().toString(),"day",isoDate(date),"tail",tail==null?"":tail.getText().toString()));};
+    win.setOnDismissListener(dialog->{
+      if(sheet==win)sheet=null;
+      if(accountWindow==win){accountWindow=null;redrawAccount=null;}
+    });
   }
 
   void details(JSONObject a) {
     String id = a.optString("id");
     LinearLayout body = col();
-    label(body, STYLES[a.optInt("style")] + "  ·  当前余额  ·  CNY");
-    full(body, number(cash(a.optLong("balance")), 31, TEXT));
-    hint(body, a.optString("start") + " 起　期初余额 " + cash(a.optLong("base")));
+    List<String> cardMarks=CardNetworkUi.read(a.optJSONArray("networks"));
+    String curr=FxUi.ccy(a),suffix=FxUi.tr(" · 当前余额 · "," · Current balance · ")+curr;
+    if(cardMarks.isEmpty())label(body, Lang.t(STYLES[a.optInt("style")]) + suffix);
+    else {space(body,12);full(body,CardNetworkUi.caption(this,Lang.t(STYLES[a.optInt("style")]),cardMarks,suffix,SUB));space(body,7);}
+    full(body, number(FxUi.balance(Forms.this,a), 31, TEXT));
+    if(!curr.equals(FxRates.base(this))){hint(body,FxUi.estimate(this,a));FxUi.credit(this,body);}
+    hint(body, (Lang.en ? "Since " + Lang.displayDate(LocalDate.parse(a.optString("start"))) + " · Opening balance " : a.optString("start") + " 起　期初余额 ") + FxUi.label(this,curr,a.optLong("base"),!curr.equals("CNY")));
     space(body, 10);
-    full(body, line("list", BLUE, "账户流水", "全部日期 · 支持多选删除", () -> list(id, "", "", true)));
+    full(body, line("list", BLUE, Lang.t("账户流水"), Lang.t("全部日期 · 支持多选删除"), () -> list(id, "", "", true)));
     divider(body);
     if (profile.archived(id)) {
-      hint(body, "已归档 · 余额仍计入总资产");
-      panel(name(id), body, "恢复账户", () -> setArchive(a, false));
+      hint(body, Lang.t("已归档 · 余额仍计入总资产"));
+      panel(name(id), body, Lang.t("恢复账户"), () -> setArchive(a, false));
       return;
     }
     if (activeCount > 1) {
-      full(body, line("转账", PURPLE, "转出", "转到另一个账户", () -> transferFrom(id)));
+      full(body, line("转账", PURPLE, Lang.t("转出"), Lang.t("转到另一个账户"), () -> transferFrom(id)));
       divider(body);
     }
-    full(body, line("edit", MINT, "编辑账户", "名称、类型、起始日与余额", () -> account(a)));
+    full(body, line("edit", MINT, Lang.t("编辑账户"), Lang.t("名称、类型、起始日与余额"), () -> account(a)));
     divider(body);
-    full(body, line("wallet", PURPLE, "账户偏好", "置顶、默认付款、尾号、颜色与归档", () -> preferences(a)));
-    panel(name(id), body, "用此账户记账", () -> transaction(null, id, false));
+    full(body, line("wallet", PURPLE, Lang.t("账户偏好"), Lang.t("置顶、默认付款、尾号、颜色与归档"), () -> preferences(a)));
+    panel(name(id), body, Lang.t("用此账户记账"), () -> transaction(null, id, false));
   }
 
   // Income and expenses both have an "其他" category. Resolve the type first.
@@ -659,16 +765,30 @@ abstract class Forms extends Session {
          !Collections.disjoint(detailsOf(filter), detailsOf(value)));
   }
 
-  LinearLayout categoryHeading(String title, Runnable search) {
-    LinearLayout line = row();
-    grow(line, one(title, 13, SUB, true), 42);
-    LinearLayout button = row();
-    pad(button, 8, 0);
-    add(button, icon("search", 16, SKY), 16, 16);
-    space(button, 5);
-    add(button, one("搜索分类", 13, SKY, true), H, 42);
-    add(line, act(button, search), H, 42);
-    return line;
+  LinearLayout categoryHeading(String title,Runnable search){return categoryHeading(title,search,null);}
+  LinearLayout categoryHeading(String title,Runnable search,View extra){
+    TextView label=txt(title,13,SUB,true);
+    LinearLayout actions=row(),button=row();actions.setGravity(END|CENTER_VERTICAL);
+    pad(button,S8,0);add(button,icon("search",16,SKY),16,16);space(button,S4);
+    TextView searchLabel=txt(Lang.t("搜索分类"),13,SKY,true);
+    add(button,searchLabel,H,H);button.setMinimumHeight(dp(HIT));
+    add(actions,act(button,search),H,H);if(extra!=null)add(actions,extra,HIT,HIT);
+    LinearLayout line=new LinearLayout(this){
+      @Override protected void onMeasure(int ws,int hs){
+        // Keep the instruction whole. Give the actions their own trailing row only when necessary.
+        int available=MeasureSpec.getSize(ws)-getPaddingLeft()-getPaddingRight();
+        actions.measure(MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+        boolean stack=MeasureSpec.getMode(ws)!=MeasureSpec.UNSPECIFIED &&
+            label.getPaint().measureText(label.getText().toString())+dp(S8)+actions.getMeasuredWidth()>available;
+        setOrientation(stack?VERTICAL:HORIZONTAL);
+        LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)label.getLayoutParams(),ap=(LinearLayout.LayoutParams)actions.getLayoutParams();
+        lp.width=stack?W:0;lp.weight=stack?0:1;lp.rightMargin=stack?0:dp(S8);lp.topMargin=stack?dp(S8):0;
+        ap.width=stack?W:H;
+        super.onMeasure(ws,hs);
+      }
+    };
+    line.setGravity(CENTER_VERTICAL);line.setBaselineAligned(false);line.setMinimumHeight(dp(HIT));
+    full(line,label);add(line,actions,H,H);return line;
   }
 
   void categoryGrid(LinearLayout host, String type, String selected, boolean filtering,
@@ -681,30 +801,30 @@ abstract class Forms extends Session {
       int tint = colorFor(type, group);
       LinearLayout cell = col();
       cell.setGravity(CENTER);
+      cell.setMinimumHeight(dp(54));pad(cell,S4,S4);
       cell.setSelected(active);
-      cell.setContentDescription(shown + (active ? "，已选中" : ""));
+      cell.setContentDescription(shown + (active ? Lang.t("，已选中") : ""));
       cell.setBackground(box(active ? alpha(tint, 40) : FIELD, 14, active ? tint : 0));
       add(cell, icon(library.glyph(type, group), 21, tint), 21, 21);
       space(cell, 4);
-      TextView label = one(shown, 12, active ? TEXT : SUB, active);
+      TextView label = txt(shown, 12, active ? TEXT : SUB, active);
       label.setGravity(CENTER);
-      label.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-      add(cell, label, W, 19);
+      full(cell,label);
       return act(cell, () -> choose.accept(group));
-    }, 54);
+    }, W);
   }
 
   void pickDetail(String type, String group, String current, boolean filtering,
                   java.util.function.Consumer<String> done) {
-    String direction = type.equals("out") ? "支出" : "收入";
-    EditText field = edit("搜索全部" + direction + "分类、别名或拼音", "", 40);
+    String direction = type.equals("out") ? Lang.t("支出") : Lang.t("收入");
+    EditText field = edit(Lang.t("搜索全部") + direction + Lang.t("分类、别名或拼音"), "", 40);
     field.setTextSize(14);
     field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
     LinearLayout searchBar = row();
     searchBar.setBackground(box(FIELD, 15, 0));
     field.setBackground(null);
     grow(searchBar, field, H);
-    ImageView clear = control("close", "清空搜索", () -> field.setText(""));
+    ImageView clear = control("close", Lang.t("清空搜索"), () -> field.setText(""));
     clear.setVisibility(View.GONE);
     add(searchBar, clear, 44, 44);
     // Keep the search field still as results change. The window can shrink for the IME.
@@ -717,7 +837,7 @@ abstract class Forms extends Session {
     };
     list.setDivider(null);
     list.setSelector(android.R.color.transparent);
-    list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    scrollFeedback(list);
     LinearLayout head = col();
     full(head, searchBar);
     TextView summary = number("", 13, SKY);
@@ -727,7 +847,7 @@ abstract class Forms extends Session {
     class Results extends BaseAdapter {
       final ArrayList<java.util.function.Supplier<View>> lines = new ArrayList<>();
       int generation;
-      String status = "正在加载分类…";
+      String status = Lang.t("正在加载分类…");
       Dialog window;
 
       public int getCount() { return Math.max(1, lines.size()); }
@@ -745,7 +865,7 @@ abstract class Forms extends Session {
       // mutate the editor or the active ledger filter.
       String root = group.isEmpty() ? parentCat(current) : group;
       final Set<String> chosen = new TreeSet<>();
-      final TextView apply = button("完成", true, this::confirmChoice);
+      final TextView apply = button(Lang.t("完成"), true, this::confirmChoice);
       Results() { if (root.equals(parentCat(current))) chosen.addAll(detailsOf(current)); }
       String key() {
         return chosen.isEmpty() ? root : root + "·" + String.join("、", chosen);
@@ -760,14 +880,14 @@ abstract class Forms extends Session {
         String shown = library.name(type, root);
         apply.setSingleLine();
         apply.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        apply.setText(root.isEmpty() || !chosen.isEmpty() ? "完成" : (filtering ? "全部" : "仅记") + shown);
-        summary.setText(root.isEmpty() ? "同一大类下最多选 3 项" : chosen.isEmpty()
-            ? (filtering ? "全部" + shown : shown + " · 不细分")
-            : shown + "   " + chosen.size() + "/3   " + library.title(type, key()).substring(shown.length()+1).replace("AI服务", "AI 服务"));
+        apply.setText(root.isEmpty() || !chosen.isEmpty() ? Lang.t("完成") : (filtering ? Lang.t("全部") : Lang.t("仅记")) + shown);
+        summary.setText(root.isEmpty() ? Lang.t("同一大类下最多选 3 项") : chosen.isEmpty()
+            ? (filtering ? Lang.t("全部") + shown : shown + Lang.t(" · 不细分"))
+            : shown + "   " + chosen.size() + "/3   " + library.detailsLabel(type,key()));
       }
       void confirmChoice() {
         if (picker != window || !window.isShowing()) return;
-        if (root.isEmpty()) { note("请选择分类"); return; }
+        if (root.isEmpty()) { note(Lang.t("请选择分类")); return; }
         String choice = key();
         closePicker();
         done.accept(choice);
@@ -783,7 +903,7 @@ abstract class Forms extends Session {
         else {
           String name = option.substring(option.indexOf('·') + 1);
           if (!chosen.remove(name)) {
-            if (chosen.size() == 3) { note("最多选择 3 项，请先取消一项"); return; }
+            if (chosen.size() == 3) { note(Lang.t("最多选择 3 项，请先取消一项")); return; }
             chosen.add(name);
           }
         }
@@ -796,16 +916,16 @@ abstract class Forms extends Session {
         boolean whole = section.equals("-");
         String key = whole ? root : root + "·" + name;
         String shown = library.name(type, root);
-        String title = whole ? (filtering ? "全部" + shown : "不细分 · " + shown)
-            : library.name(type, key).replace("AI服务", "AI 服务");
-        String sub = whole ? (filtering ? "包括未细分和所有细分" : "仅记录大类")
-            : shown + " · " + section;
+        String title = whole ? (filtering ? Lang.t("全部") + shown : Lang.t("不细分 · ") + shown)
+            : library.name(type, key);
+        String sub = whole ? (filtering ? Lang.t("包括未细分和所有细分") : Lang.t("仅记录大类"))
+            : shown + " · " + Lang.t(section);
         return act(option(library.glyph(type, key), colorFor(type, key), title, browsing ? "" : sub,
                           null, marked(key)), () -> commit(key));
       }
       void display(JSONArray items, boolean browsing) {
         lines.clear();
-        status = "没有匹配的分类，试试更短的词或拼音";
+        status = Lang.t("没有匹配的分类，试试更短的词或拼音");
         for (int i = 0; i < items.length();) {
           JSONArray item = items.optJSONArray(i);
           String section = item.optString(1);
@@ -819,13 +939,13 @@ abstract class Forms extends Session {
           int size = i - start;
           lines.add(() -> {
             LinearLayout part = col();
-            label(part, section);
+            label(part, Lang.t(section));
             int n = group.equals("数字服务") && size % 2 == 0 ? (paneWidth() >= 420 ? 4 : 2) : 3;
             columns(part, n, size, index -> {
               String name = items.optJSONArray(start + index).optString(2);
               String key = group + "·" + name;
               boolean active = marked(key);
-              TextView v = chip(library.name(type, key).replace("AI服务", "AI 服务"), active, () -> commit(key));
+              TextView v = chip(library.name(type, key), active, () -> commit(key));
               v.setSelected(active);
               pad(v, 4, 4);
               if (active) {
@@ -847,11 +967,11 @@ abstract class Forms extends Session {
         clear.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
         String term = text.trim();
         lines.clear();
-        status = "正在查找…";
+        status = Lang.t("正在查找…");
         if (term.isEmpty() && group.isEmpty()) {
           lines.add(() -> {
             LinearLayout roots = col();
-            label(roots, direction + "分类");
+            label(roots, Lang.en ? direction+" categories" : direction+"分类");
             categoryGrid(roots, type, key(), filtering, target -> pickDetail(type, target, key(), filtering, done));
             return roots;
           });
@@ -866,12 +986,30 @@ abstract class Forms extends Session {
               JSONArray items = ask(obj("op", "pickCategory", "filtering", filtering, "kind", type, "group", group, "q", term),
                                     EMPTY).getJSONArray("items");
               runOnUiThread(() -> {
-                if (ticket == generation && picker == window) display(items, term.isEmpty());
+                if (ticket == generation && picker == window) {
+                  if(Lang.en && !term.isEmpty()) {
+                    // Supplement native alias/pinyin matches with localized labels. Keep native IDs.
+                    Set<String> known=new HashSet<>();
+                    for(int n=0;n<items.length();n++){JSONArray p=items.optJSONArray(n);known.add(p.optString(0)+"·"+p.optString(2));}
+                    String lower=term.toLowerCase(Locale.ROOT);
+                    for(String parent:library.keys(type,"",filtering)){
+                      if(!group.isEmpty()&&!group.equals(parent))continue;
+                      if(library.name(type,parent).toLowerCase(Locale.ROOT).contains(lower)&&known.add(parent+"·"))
+                        items.put(new JSONArray().put(parent).put("-").put(""));
+                      for(String id:library.keys(type,parent,filtering)){
+                        String leaf=id.substring(parent.length()+1);
+                        if(library.name(type,id).toLowerCase(Locale.ROOT).contains(lower)&&known.add(id))
+                          items.put(new JSONArray().put(parent).put("全部细分").put(leaf));
+                      }
+                    }
+                  }
+                  display(items,term.isEmpty());
+                }
               });
             } catch (Exception error) {
               runOnUiThread(() -> {
                 if (ticket != generation || picker != window) return;
-                status = "分类加载失败，请关闭后重试";
+                status = Lang.t("分类加载失败，请关闭后重试");
                 notifyDataSetChanged();
               });
             }
@@ -881,11 +1019,11 @@ abstract class Forms extends Session {
     }
     Results results = new Results();
     if (!filtering) {
-      String create = group.isEmpty() ? "新建大类" : "新建细分";
+      String create = group.isEmpty() ? Lang.t("新建大类") : Lang.t("新建细分");
       add(searchBar, control("add", create, () -> {
         Set<String> prior = new TreeSet<>(results.chosen);
         if (!group.isEmpty() && group.equals(results.root) && prior.size() == 3) {
-          note("最多选择 3 项，请先取消一项");
+          note(Lang.t("最多选择 3 项，请先取消一项"));
           return;
         }
         library.edit(type, group, "", key -> {
@@ -909,7 +1047,7 @@ abstract class Forms extends Session {
           .hideSoftInputFromWindow(field.getWindowToken(), 0);
       return true;
     });
-    results.window = showPanel(group.isEmpty() ? "搜索" + direction + "分类" : library.name(type, group) + "细分",
+    results.window = showPanel(group.isEmpty() ? Lang.en ? "Search "+direction.toLowerCase(Locale.ROOT)+" categories" : "搜索"+direction+"分类" : library.name(type, group) + Lang.either("细分"," subcategories"),
                                list, head, null, null, true, results.apply);
     results.updateSummary();
     results.search("");
@@ -923,10 +1061,20 @@ abstract class Forms extends Session {
     }
     if (copy && (!active(existing.optString("a")) ||
         "move".equals(existing.optString("kind")) && !active(existing.optString("b")))) {
-      note("请先恢复已归档账户，再复制流水");
+      note(Lang.t("请先恢复已归档账户，再复制流水"));
       return;
     }
     new Editor(existing, chosen, copy).show();
+  }
+
+  // Forecast is not a transaction: this opens the ordinary transfer editor with no amount.
+  void planTransferTo(String id){
+    if(!active(id)||activeCount<2)return;
+    java.util.List<String> choices=new java.util.ArrayList<>();
+    for(int i=0;i<accounts.length();i++){String candidate=accounts.optJSONObject(i).optString("id");if(active(candidate)&&!candidate.equals(id))choices.add(candidate);}
+    accountChooser(PlanUi.tr("选择转出账户","Choose the source account"),choices,"",k->{
+      Editor e=new Editor(null,choices.get(k),false);e.type="move";e.cat="转账";e.to=id;e.today=true;e.show();
+    });
   }
 
   void transferFrom(String id) {
@@ -942,7 +1090,7 @@ abstract class Forms extends Session {
       return;
     }
     if (type.equals("move") && activeCount < 2) {
-      note("请先添加第二个账户");
+      note(Lang.t("请先添加第二个账户"));
       return;
     }
     Editor editor = new Editor(null, "", false);
@@ -963,8 +1111,8 @@ abstract class Forms extends Session {
     if (saving || e == null || sheet == null || e.window != sheet || !sheet.isShowing() || e.editMode) return;
     if (e.amount.length() == 0 && e.noteField.length() == 0 && e.cat.isEmpty()) return;
     JSONObject draft = obj("type", e.type, "cat", e.cat, "a", e.from, "b", e.to,
-        "date", e.date.getText().toString(), "note", e.noteField.getText().toString(),
-        "expression", e.amount.getText().toString());
+        "date", isoDate(e.date), "note", e.noteField.getText().toString(),
+        "expression", e.amount.getText().toString(),"fxDraft",e.fxFields.draft());
     try {
       if (draft.toString().length() <= 4096)
         state.putByteArray("entryDraft", Vault.seal(draft.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -977,7 +1125,7 @@ abstract class Forms extends Session {
   boolean restoreDraft(JSONObject draft) {
     String from = draft.optString("a"), to = draft.optString("b"), type = draft.optString("type");
     if (!active(from) || type.equals("move") && !active(to)) {
-      note("草稿账户已不可用，请重新选择");
+      note(Lang.t("草稿账户已不可用，请重新选择"));
       return false;
     }
     Editor e = new Editor(null, from, false);
@@ -986,14 +1134,28 @@ abstract class Forms extends Session {
     e.cat = draft.optString("cat");
     if (!library.available(type, e.cat)) {
       e.cat = "";
-      note("原分类不可用，请重新选择分类");
+      note(Lang.t("原分类不可用，请重新选择分类"));
     }
-    e.show();
-    e.date.setText(draft.optString("date"));
+    e.fxFields.restore(draft.optJSONObject("fxDraft"));e.show();
+    showDate(e.date,draft.optString("date"));
     e.noteField.setText(draft.optString("note"));
     e.amount.setText(draft.optString("expression"));
     e.amount.setSelection(e.amount.length());
     return true;
+  }
+
+  void redrawEntryLanguage() {
+    Editor e=openEditor;
+    if(e==null || e.window!=sheet || !e.window.isShowing())return;
+    String expression=e.amount.getText().toString(), memo=e.noteField.getText().toString(), iso=isoDate(e.date);
+    int cursor=e.amount.getSelectionEnd(), memoCursor=e.noteField.getSelectionEnd();
+    boolean focusMemo=e.noteField.hasFocus();
+    Editor copy=new Editor(e.old.length()==0?null:e.old,e.from,e.copy);
+    copy.type=e.type;copy.cat=e.cat;copy.id=e.id;copy.from=e.from;copy.to=e.to;
+    copy.today=e.today;copy.explicitSource=e.explicitSource;copy.drafts.putAll(e.drafts);
+    copy.fxFields.restore(e.fxFields.draft());copy.show();showDate(copy.date,iso);copy.noteField.setText(memo);copy.amount.setText(expression);
+    copy.amount.setSelection(Math.max(0,Math.min(cursor,copy.amount.length())));
+    if(focusMemo){copy.noteField.requestFocus();copy.noteField.setSelection(Math.max(0,Math.min(memoCursor,copy.noteField.length())));}
   }
 
   @Override void forgetUndo() {
@@ -1002,20 +1164,20 @@ abstract class Forms extends Session {
     undoBar = null;
   }
 
-  private void offerUndo(String id, String when, LinearLayout footer) {
+  void offerUndo(String id, String when, LinearLayout footer) {
     forgetUndo();
     LinearLayout bar = row();
     bar.setBackground(box(0xff284257, 19, EDGE));
     pad(bar, 14, 0);
-    grow(bar, one("已记账  ·  " + when, 13, TEXT, true), 48);
-    add(bar, chip("撤销", true, () -> {
+    grow(bar, one(Lang.t("已记账  ·  ") + when, 13, TEXT, true), 48);
+    add(bar, chip(Lang.t("撤销"), true, () -> {
       if (bar != undoBar || saving || locked || !foreground) return;
       work(() -> {
         Core.save(getApplicationContext(), obj("op", "delete", "id", "r/" + id), EMPTY);
         return true;
       }, ok -> {
         refresh(false);
-        note("已撤销这笔流水");
+        note(Lang.t("已撤销这笔流水"));
       }, this::note);
     }), 72, 40);
     undoBar = bar;
@@ -1036,7 +1198,7 @@ abstract class Forms extends Session {
 
   private void rememberCategory(String type, String cat) {
     if (!profile.readable || type.equals("move")) return;
-    updateLocal(profile.remember(type, cat), "最近分类未能保存，流水已入账");
+    updateLocal(profile.remember(type, cat), Lang.t("最近分类未能保存，流水已入账"));
   }
 
   private void updateLocal(LocalProfile next, String failure) {
@@ -1049,21 +1211,59 @@ abstract class Forms extends Session {
     });
   }
 
+  /** Pinned editor action row: measure labels at their FINAL weighted width before equalizing height. */
+  final class EntryActionRow extends LinearLayout {
+    EntryActionRow(){super(Forms.this);setOrientation(HORIZONTAL);setBaselineAligned(false);setGravity(CENTER_VERTICAL);}
+    @Override protected void onMeasure(int ws,int hs){
+      final int w=MeasureSpec.getSize(ws);
+      if(w==0||MeasureSpec.getMode(ws)==MeasureSpec.UNSPECIFIED){super.onMeasure(ws,hs);return;}
+      int room=w-getPaddingLeft()-getPaddingRight(),need=dp(50);float weights=0;
+      for(int i=0;i<getChildCount();i++){
+        View v=getChildAt(i);if(v.getVisibility()==GONE)continue;LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)v.getLayoutParams();
+        room-=p.leftMargin+p.rightMargin;
+        if(p.weight>0)weights+=p.weight;else room-=Math.max(0,p.width);
+      }
+      for(int i=0;i<getChildCount();i++){
+        View v=getChildAt(i);if(v.getVisibility()==GONE)continue;LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)v.getLayoutParams();
+        if(p.weight<=0)continue;
+        int cell=Math.max(1,(int)(Math.max(0,room)*p.weight/weights));room-=cell;weights-=p.weight;
+        v.measure(MeasureSpec.makeMeasureSpec(cell,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+        need=Math.max(need,v.getMeasuredHeight()+p.topMargin+p.bottomMargin);
+      }
+      int height=resolveSize(need+getPaddingTop()+getPaddingBottom(),hs);
+      for(int i=0;i<getChildCount();i++){
+        LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)getChildAt(i).getLayoutParams();
+        if(p.weight>0)p.height=Math.max(0,height-getPaddingTop()-getPaddingBottom()-p.topMargin-p.bottomMargin);
+      }
+      super.onMeasure(ws,MeasureSpec.makeMeasureSpec(height,MeasureSpec.EXACTLY));
+    }
+  }
+
   class Editor {
     Dialog window;
     LinearLayout footer;
     final JSONObject old;
     final boolean editMode, copy;
+    final FxEntryFields fxFields;
+    String currency(){return FxUi.ccy(byId.get(from));}
+    String calc(){return FxCurrency.format(Calculator.evaluate(amountText(amount),FxCurrency.digits(currency())),currency(),false);}
     String id, from, to, cat, type;
     final Map<String, String> drafts = new HashMap<>();
     EditText amount, noteField;
-    TextView date, preview;
+    TextView date, preview, amountUnit;
+    boolean keypadHidden;
+
+    void bindAmountUnit() {
+      String code=currency(); // Must match calc(): valuation preference and transfer destination do not apply.
+      amountUnit.setText(code);
+      amount.setHint(keypadHidden ? Lang.t("点此输入金额") : (FxCurrency.digits(code)==0 ? "0" : "0.00"));
+    }
     boolean today, explicitSource;
     LinearLayout body = col(), modes = row(), categories = col(), accountsRow = col();
 
     Editor(JSONObject existing, String chosen, boolean repeat) {
       old = existing == null ? obj() : existing;
-      copy = repeat;
+      copy = repeat;fxFields=new FxEntryFields(Forms.this,old,copy);
       editMode = existing != null && !copy;
       explicitSource = existing != null || active(chosen) || active(filter);
       id = editMode ? old.optString("id") : uuid();
@@ -1087,36 +1287,39 @@ abstract class Forms extends Session {
     }
 
     void show() {
-      LinearLayout amountLine = row();
-      amount = amount(old.has("value") ? fixed(old.optLong("value")) : "", false);
+      LinearLayout amountLine = col();
+      amount = amount(old.has("value") ? FxCurrency.format(old.optLong("value"),currency(),false) : "", false);
       amount.setShowSoftInputOnFocus(false);
       amount.setBackgroundColor(0);
-      amount.setGravity(CENTER);
+      amount.setGravity(START | CENTER_VERTICAL);
       amount.setTextSize(29);
-      pad(amount, 3, 0);
+      pad(amount, 0, 0);
       amount.setSingleLine(true);
-      amount.setHint("¥ 0.00");
+      amountUnit = txt("", 18, SUB, true);
+      bindAmountUnit();
       amount.setCursorVisible(amount.length() > 0);
-      grow(amountLine, amount, 52);
-      preview = number("", 15, SKY);
-      preview.setGravity(END | CENTER_VERTICAL);
-      add(amountLine, preview, slim() ? 96 : 116, 44);
+      full(amountLine,EntryAmountRule.field(Forms.this,amount,amountUnit));
+      // Give the result a separate line only for expressions: it must not steal edit width.
+      preview = txt("", 15, SKY, true);
+      preview.setFontFeatureSettings("tnum");preview.setGravity(CENTER);
+      full(amountLine, preview);
       full(body, categories);
       LinearLayout fields = col();
       fields.setBackground(box(FIELD, 15, 0));
       fields.setClipToOutline(true);
       full(body, fields);
-      full(fields, accountsRow);
+      full(fields, accountsRow);full(fields,fxFields.box);
       accountDivider(fields);
-      date = number(editMode ? old.optString("day") : when(), 14, TEXT);
+      date = number("", 14, TEXT);
+      showDate(date, editMode ? old.optString("day") : when());
       date.setTypeface(Typeface.DEFAULT);
       LinearLayout meta = row(), dayLine = row();
       pad(dayLine, 12, 0);
       add(dayLine, icon("calendar", 17, SKY), 17, 17);
       space(dayLine, 7);
-      add(dayLine, date, 90, 48);
+      add(dayLine, date, Lang.en ? 106 : 90, 48);
       add(meta, act(dayLine, () -> date(date)), H, 48);
-      noteField = edit("添加备注", old.optString("note"), 100);
+      noteField = edit(Lang.t("添加备注"), old.optString("note"), 100);
       noteField.setBackgroundColor(0);
       noteField.setSingleLine(true);
       noteField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
@@ -1131,17 +1334,17 @@ abstract class Forms extends Session {
         LinearLayout extras = col();
         extras.setBackground(box(FIELD, 15, 0));
         extras.setClipToOutline(true);
-        full(extras, accountAction("calendar", "复制到今天", SKY, () -> transaction(old, "", true)));
+        full(extras, accountAction("calendar", Lang.t("复制到今天"), SKY, () -> transaction(old, "", true)));
         accountDivider(extras);
-        full(extras, accountAction("trash", "删除流水", RED, () ->
-            confirm("删除这笔流水？", "相关余额和统计会同时更新。同步时会保留删除记录。",
-                    "确认删除", () -> save(obj("op", "delete", "id", "r/" + id),
-                                           "流水已删除", () -> offset = 0))));
+        full(extras, accountAction("trash", Lang.t("删除流水"), RED, () ->
+            confirm(Lang.t("删除这笔流水？"), Lang.t("相关余额和统计会同时更新。同步时会保留删除记录。"),
+                    Lang.t("确认删除"), () -> save(obj("op", "delete", "id", "r/" + id),
+                                           Lang.t("流水已删除"), () -> offset = 0))));
         full(body, extras);
       }
       redraw();
       footer = col();
-      LinearLayout actions = row();
+      LinearLayout actions = new EntryActionRow();
       space(footer, 8);
       amount.addTextChangedListener(new android.text.TextWatcher() {
         public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -1150,12 +1353,17 @@ abstract class Forms extends Session {
       });
       updatePreview();
       if (!editMode) {
-        add(actions, button("再记", false, () -> submit(true)), 92, 50);
+        TextView again=button(Lang.t("再记"),false,()->submit(true));
+        // At large font scale the English label may wrap. Derive row height from its actual text.
+        again.setMinHeight(dp(50));if(slim())pad(again,S4,S4);
+        actions.addView(again,new LinearLayout.LayoutParams(0,H,1f));
         space(actions, 8);
       }
-      grow(actions, button(editMode ? "保存修改" : "完成", true, () -> submit(false)), 50);
+      TextView done=button(editMode ? Lang.t("保存修改") : Lang.t("完成"),true,()->submit(false));
+      done.setMinHeight(dp(50));
+      actions.addView(done,new LinearLayout.LayoutParams(0,H,editMode?1f:2f));
       full(footer, actions);
-      window = showPanel(editMode ? "编辑流水" : copy ? "复制到今天" : "记一笔",
+      window = showPanel(editMode ? Lang.t("编辑流水") : copy ? Lang.t("复制到今天") : Lang.t("记一笔"),
           body, amountLine, null, null, false, footer, modes);
       openEditor = this;
       window.setOnDismissListener(d -> {
@@ -1173,8 +1381,8 @@ abstract class Forms extends Session {
 
     void keypad() {
       String[][] labels = {
-        {"7","8","9","÷","⌫"}, {"4","5","6","×","清空"},
-        {"1","2","3","−","="}, {".","0","00","+","收起"}
+        {"7","8","9","÷","⌫"}, {"4","5","6","×",Lang.t("清空")},
+        {"1","2","3","−","="}, {".","0","00","+",Lang.t("收起")}
       };
       LinearLayout pad = col();
       for (String[] line : labels) {
@@ -1185,12 +1393,12 @@ abstract class Forms extends Session {
           TextView v = txt(key, key.length() > 1 ? 14 : 21, digit ? TEXT : SKY, true);
           v.setGravity(CENTER);
           v.setBackground(box(digit ? FIELD : SELECTED, 12, 0));
-          if (key.equals("⌫")) v.setContentDescription("退格");
+          if (key.equals("⌫")) v.setContentDescription(Lang.t("退格"));
           grow(keys, act(v, () -> {
-            if (key.equals("收起")) {
+            if (key.equals(Lang.t("收起"))) {
               pad.setVisibility(View.GONE);
               hideKeyboard();
-              amount.setHint("点此输入金额");
+              keypadHidden=true;bindAmountUnit();
             } else press(key);
           }), 48);
           if (key.equals("⌫")) v.setOnLongClickListener(view -> {
@@ -1213,7 +1421,7 @@ abstract class Forms extends Session {
       amount.setOnClickListener(v -> {
         hideKeyboard();
         pad.setVisibility(View.VISIBLE);
-        amount.setHint("¥ 0.00");
+        keypadHidden=false;bindAmountUnit();
       });
     }
 
@@ -1221,17 +1429,17 @@ abstract class Forms extends Session {
       hideKeyboard();
       int start = Math.max(0, Math.min(amount.getSelectionStart(), amount.getSelectionEnd()));
       int end = Math.max(start, Math.max(amount.getSelectionStart(), amount.getSelectionEnd()));
-      if (key.equals("清空")) amount.setText("");
+      if (key.equals(Lang.t("清空"))) amount.setText("");
       else if (key.equals("⌫")) {
         amount.getText().delete(start == end ? Math.max(0, start - 1) : start, end);
       } else if (key.equals("=")) {
         try {
-          amount.setText(fixed(Calculator.evaluate(amountText(amount))));
+          amount.setText(calc());
           amount.setSelection(amount.length());
-        } catch (IllegalArgumentException ex) { note(ex.getMessage()); }
+        } catch (IllegalArgumentException ex) { note(Lang.error(ex.getMessage())); }
       } else if (amount.length() - (end - start) + key.length() <= 64) {
         amount.getText().replace(start, end, key);
-      } else note("算式过长");
+      } else note(Lang.t("算式过长"));
     }
 
     void updatePreview() {
@@ -1240,7 +1448,7 @@ abstract class Forms extends Session {
       boolean expression = text.matches(".*[+×÷-].*");
       preview.setVisibility(expression ? View.VISIBLE : View.GONE);
       try {
-        preview.setText("=  ¥ " + fixed(Calculator.evaluate(text)));
+        preview.setText("= "+currency()+" "+calc());
       } catch (IllegalArgumentException error) {
         preview.setText("…");
       }
@@ -1249,18 +1457,18 @@ abstract class Forms extends Session {
     void redraw() {
       modes.removeAllViews();
       categories.removeAllViews();
-      accountsRow.removeAllViews();
+      accountsRow.removeAllViews();bindAmountUnit();updatePreview();
       for (int i = 0; i < 3; i++) {
         int k = i;
         if (i > 0) space(modes, 6);
         grow(
             modes,
             chip(
-                TITLES[i],
+                Lang.t(TITLES[i]),
                 type.equals(TYPES[i]),
                 () -> {
                   if (k == 2 && sortedIds().size() < 2) {
-                    note("请先在账户页添加第二个账户");
+                    note(Lang.t("请先在账户页添加第二个账户"));
                     return;
                   }
                   if (!type.equals(TYPES[k])) {
@@ -1282,22 +1490,22 @@ abstract class Forms extends Session {
               break;
             }
           }
-        hint(categories, "转账只调整两边余额，不计入收入和支出。");
+        hint(categories,FxUi.tr("转账只在账户之间移动资金，不算收入或支出。如有手续费，将从转出账户扣除并计为支出。","A transfer moves money between accounts without counting as income or spending. Any fee is taken from the sending account and counted as an expense."));
         space(categories, 12);
-        selector("转出账户", true);
+        selector(Lang.t("转出账户"), true);
         accountDivider(accountsRow);
-        selector("转入账户", false);
+        selector(Lang.t("转入账户"), false);
       } else {
         categoryGrid(categories, type, cat, false, group -> {
-          if (!group.equals(parentCat(cat))) {
+          if (!group.equals(cat)) {
             cat = group;
             redraw();
-            if (library.mode() == 2) chooseDetail(group);
-          } else chooseDetail(group);
+          }
         });
         shortcuts();
-        selector("账户", true);
+        selector(Lang.either("账户", "Account"), true);
       }
+      fxFields.bind(type,currency(),FxUi.ccy(byId.get(to)));
     }
 
     void shortcuts() {
@@ -1307,47 +1515,39 @@ abstract class Forms extends Session {
         for (int i=0; i<history.length(); i++)
           if (library.available(type, history.optString(i))) recent.put(history.optString(i));
         if (recent.length() == 0 || hidden) {
-          LinearLayout heading = categoryHeading("点选大类即可记账", () -> chooseDetail(""));
-          add(heading, control("add", "新建大类", this::createRoot), 44, 44);
-          add(categories, heading, W, 48);
+          full(categories,categoryHeading(Lang.t("点选大类即可记账"),()->chooseDetail(""),control("add", Lang.t("新建大类"), this::createRoot)));
           return;
         }
         LinearLayout strip = row(), options = row();
         HorizontalScrollView scroller = new HorizontalScrollView(Forms.this);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(options);
-        add(options, txt("最近", 12, SUB, true), H, 48);
+        add(options, txt(Lang.t("最近"), 12, SUB, true), H, 48);
         for (int i = 0; i < recent.length(); i++) {
           String value = recent.optString(i);
           space(options, 6);
           add(options, chip(library.title(type, value), false, () -> { cat = value; redraw(); }), H, 36);
         }
         grow(strip, scroller, 48);
-        add(strip, control("search", "搜索分类", () -> chooseDetail("")), 44, 44);
-        add(strip, control("add", "新建大类", this::createRoot), 44, 44);
+        add(strip, control("search", Lang.t("搜索分类"), () -> chooseDetail("")), 44, 44);
+        add(strip, control("add", Lang.t("新建大类"), this::createRoot), 44, 44);
         full(categories, strip);
         return;
       }
       Set<String> selected = new TreeSet<>(detailsOf(cat));
-      LinkedHashSet<String> choices = new LinkedHashSet<>(selected);
       List<String> items = library.keys(type, root, false);
-      if (library.mode() == 1) {
-        if (root.equals("餐饮") && items.stream().allMatch(id -> library.rank(type,id)==Integer.MAX_VALUE))
-          for (String tag : Arrays.asList("早餐", "午餐", "晚餐", "咖啡"))
-            if (items.contains(root + "·" + tag)) choices.add(tag);
-        for (int i = 0; i < Math.min(6, items.size()); i++)
-          choices.add(items.get(i).substring(root.length() + 1));
-      }
+      LinkedHashSet<String> choices = EntryUi54.inlineChoices(root, selected, items,
+          items.stream().allMatch(id -> library.rank(type,id)==Integer.MAX_VALUE));
       LinearLayout row = row(), options = row();
       HorizontalScrollView strip = new HorizontalScrollView(Forms.this);
       strip.setHorizontalScrollBarEnabled(false);
       strip.addView(options);
-      if (choices.isEmpty()) add(options, one("仅记" + library.name(type,root), 13, SUB, true), H, 42);
+      if (choices.isEmpty()) add(options, one(Lang.t("仅记") + library.name(type,root), 13, SUB, true), H, 42);
       for (String name : choices) {
         if (options.getChildCount() > 0) space(options, 5);
         TextView item = chip(library.name(type,root + "·" + name), selected.contains(name), () -> {
           if (!selected.remove(name)) {
-            if (selected.size() == 3) { note("同一大类最多选 3 项"); return; }
+            if (selected.size() == 3) { note(Lang.t("同一大类最多选 3 项")); return; }
             selected.add(name);
           }
           cat = selected.isEmpty() ? root : root + "·" + String.join("、", selected);
@@ -1358,11 +1558,11 @@ abstract class Forms extends Session {
         add(options, item, H, 38);
       }
       grow(row, strip, H);
-      TextView more = one("更多 ›", 13, SKY, true);
+      TextView more = one(Lang.t("更多 ›"), 13, SKY, true);
       more.setGravity(CENTER);
       add(row, act(more, () -> chooseDetail(root)), 56, 48);
-      add(row, control("add", "新建细分", () -> {
-        if (selected.size() == 3) { note("同一大类最多选 3 项"); return; }
+      add(row, control("add", Lang.t("新建细分"), () -> {
+        if (selected.size() == 3) { note(Lang.t("同一大类最多选 3 项")); return; }
         library.edit(type, root, "", key -> {
           selected.addAll(detailsOf(key));
           cat = root + "·" + String.join("、", selected);
@@ -1398,14 +1598,15 @@ abstract class Forms extends Session {
       pad(line, 14, 4);
       add(line, one(title, 14, SUB, false), H, H);
       space(line, 12);
-      add(line, tile(SYMBOLS[style], accountColor(a), 32), 32, 32);
+      add(line, tile(accountGlyph(a), accountColor(a), 32), 32, 32);
       space(line, 9);
       LinearLayout info = col();
-      full(info, one(name(id), 15, TEXT, true));
-      space(info, 3);
-      TextView balance = number("余额  " + cash(a.optLong("balance")), 12, SUB);
-      balance.setTypeface(Typeface.DEFAULT);
-      add(info, balance, W, 18);
+      // The source account is part of the transaction, not a disposable list preview.
+      full(info, txt(name(id),15,TEXT,true));
+      space(info,S4);
+      TextView balance = txt(Lang.t("余额  ") + FxUi.balance(Forms.this,a),12,SUB,false);
+      balance.setFontFeatureSettings("tnum");
+      full(info,balance);
       grow(line, info, H);
       space(line, 6);
       add(line, icon("down", 16, DIM), 16, 16);
@@ -1436,17 +1637,17 @@ abstract class Forms extends Session {
       if (saving) return;
       String value;
       try {
-        value = fixed(Calculator.evaluate(amountText(amount)));
+        value = calc();
       } catch (IllegalArgumentException error) {
-        note(error.getMessage());
+        note(Lang.error(error.getMessage()));
         return;
       }
       if (!type.equals("move") && cat.isEmpty()) {
-        note("请先选择分类");
+        note(Lang.t("请先选择分类"));
         chooseDetail("");
         return;
       }
-      String when = date.getText().toString();
+      String when = isoDate(date);
       JSONObject event =
           obj(
               "op",
@@ -1467,9 +1668,10 @@ abstract class Forms extends Session {
               value,
               "note",
               noteField.getText().toString());
+      fxFields.write(event);
       save(
           event,
-          editMode ? "已更新" : "",
+          editMode ? Lang.t("已更新") : "",
           () -> {
             Vault.prefs(Forms.this).edit().putString("recent", from).apply();
             if (!onDay.isEmpty()) onDay = when;
@@ -1492,7 +1694,7 @@ abstract class Forms extends Session {
               next.cat = type.equals("move") ? "转账" : "";
               next.to = to;
               next.show();
-              next.date.setText(when);
+              showDate(next.date,when);
               offerUndo(id, when, next.footer);
             }
           });

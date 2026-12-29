@@ -1,0 +1,74 @@
+{
+  "b52-final-accounts-wide-zh.png": {
+    "bytes": 264232,
+    "sha256": "cf01d55f7391e4020bce649616c279549ebea503c4a4faf321358698a4d6335e",
+    "widthHeight": [
+      1200,
+      1920
+    ]
+  },
+  "b52-final-empty-home.png": {
+    "bytes": 551876,
+    "sha256": "96e6bca78ec1a4a78bcca112db28ded26cd5c8ebb9ba0f4b7b098553ef67cf8c",
+    "widthHeight": [
+      1344,
+      2992
+    ]
+  },
+  "b52-final-entry-compact-en.png": {
+    "bytes": 88563,
+    "sha256": "593f225684b425972a521151c062c77aecacfa0575089d755dd7d3c3e8e1290f",
+    "widthHeight": [
+      720,
+      1320
+    ]
+  },
+  "b52-final-entry-wide-zh.png": {
+    "bytes": 206819,
+    "sha256": "3013bad9a1c7f334e5b84a1cdf56d3f56e0208ba9c6e9fcda04bf00a8533bbca",
+    "widthHeight": [
+      1200,
+      1920
+    ]
+  },
+  "b52-final-plan-compact-en.png": {
+    "bytes": 88055,
+    "sha256": "a6b8ef7ecb061af993d8c3b4a0f12d4cec710370cda55ef5894b0995c2a4e763",
+    "widthHeight": [
+      720,
+      1320
+    ]
+  },
+  "b52-final-plan-forecast.png": {
+    "bytes": 281132,
+    "sha256": "a4fc624ede5e2dc7706e016d962f91839d0a146ce2c699e50a0221150ea7dde6",
+    "widthHeight": [
+      1344,
+      2992
+    ]
+  },
+  "b52-final-plan-preview.png": {
+    "bytes": 230601,
+    "sha256": "e7faf04d55ffe4c8b4619140c2fa023fb80b9f70ad4843dc2098a3c41bf8c0d3",
+    "widthHeight": [
+      1344,
+      2992
+    ]
+  },
+  "b52-final-plan-wide-zh.png": {
+    "bytes": 186073,
+    "sha256": "cda85ff7546a0a7e5fc3f89edaea9e8620795b2a2f21523528fccbd7810c791f",
+    "widthHeight": [
+      1200,
+      1920
+    ]
+  },
+  "b52-final-plan-zh.png": {
+    "bytes": 240337,
+    "sha256": "9fc38ad52530f84172bfe9df0c1a20c3ce6dece344090495ee8f7ee84181a021",
+    "widthHeight": [
+      1344,
+      2992
+    ]
+  }
+}

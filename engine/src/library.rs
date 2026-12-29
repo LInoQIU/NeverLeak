@@ -58,7 +58,7 @@ impl Book {
     pub(super) fn library(&self) -> V {
         json!({"in":self.paths("in").collect::<Map<_,_>>(),"out":self.paths("out").collect::<Map<_,_>>()})
     }
-    fn label<'a>(&'a self, kind: &str, path: &'a str) -> &'a str {
+    pub(super) fn label<'a>(&'a self, kind: &str, path: &'a str) -> &'a str {
         self.meta(kind, path).map_or(leaf(path), |c| &c.name)
     }
     pub(super) fn display(&self, kind: &str, path: &str) -> String {
@@ -194,6 +194,9 @@ impl Book {
                 .any(|(_, _, r)| r.kind == kind && search::matches(p, &r.cat)),
             "已有流水使用此分类，请隐藏或合并",
         )?;
+        ok(kind != "out" || !self.entries.values().any(|n|
+            matches!(n.data.as_ref(), Some(Item::P(plan)) if search::matches(p,&plan.cat))
+        ), "此分类仍被计划引用。请先更换计划分类，或隐藏分类以保留历史。")?;
         Ok(k)
     }
 
@@ -251,8 +254,8 @@ impl Book {
                     ok(preview, "请先确认同名分类的处理方式")?;
                     ok(conflicts.len() < 1500, "分类差异过多，请先改名")?;
                     conflicts.push(json!({"key":proof,"type":"分类同名",
-                      "mine":format!("保留「{}」，对方改为「{}」",self.display(kind,left),suffix),
-                      "theirs":format!("保留「{}」，本机改为「{}」",self.display(kind,p),suffix)}));
+                      "mine":if q["displayLang"]=="en" {format!("Keep “{}”; rename the other category to “{}”.",self.label_en(kind,left),suffix)}else{format!("保留「{}」，对方改为「{}」",self.display(kind,left),suffix)},
+                      "theirs":if q["displayLang"]=="en" {format!("Keep “{}”; rename the local category to “{}”.",self.label_en(kind,p),suffix)}else{format!("保留「{}」，本机改为「{}」",self.display(kind,p),suffix)}}));
                     continue;
                 };
                 let rename = if remote { left } else { p };
@@ -295,19 +298,29 @@ impl Book {
         )?;
         let mut amount = 0;
         let mut count = 0;
-        let mut days = Vec::new();
+        let mut days = Vec::new();let mut unpriced=0usize;
         for (_, _, r) in self
             .rows()
             .filter(|(_, _, r)| r.kind == kind && search::matches(from, &r.cat))
         {
-            amount += r.value;
+            if let Some(posted)=r.booked(){amount+=posted}else{unpriced+=1;}
             count += 1;
             if days.len() < 5 {
-                days.push(json!([r.day, self.display(kind, &r.cat), r.value]));
+                days.push(json!([r.day, self.display(kind, &r.cat), r.booked()]));
             }
         }
         let proof = format!("{:x}", Sha256::digest(bytes(&(kind, from, to, self))?));
-        Ok(json!({"count":count,"amount":amount,"examples":days,"proof":proof}))
+        let mut report=json!({"count":count,"amount":amount,"unpriced":unpriced,"examples":days,"proof":proof});
+        if self.version>=5 {
+            let plans=self.entries.iter().filter_map(|(k,n)| match n.data.as_ref()? {
+                Item::P(p) if kind=="out" && matches!(p.status.as_str(),"active"|"paused")
+                    && search::matches(from,&p.cat) => Some((&k[2..],p.name.as_str())),
+                _=>None
+            }).collect::<Vec<_>>();
+            report["planCount"]=json!(plans.len());
+            report["planExamples"]=json!(plans.iter().take(5).map(|(id,name)|json!({"id":id,"name":name})).collect::<Vec<_>>());
+        }
+        Ok(report)
     }
     pub(super) fn migrate_category(&mut self, q: &V) -> Res<()> {
         let preview = self.impact(q)?;
@@ -334,13 +347,20 @@ impl Book {
                 dest.insert(search::fold(&c.name), leaf(p).to_owned());
             }
         }
-        for (k, mut row) in rows {
-            if let Some((g, tags)) = row.cat.split_once('·') {
+        // One mapping for historical postings (only after the explicit preview)
+        // and future categories on open plans. Do not rewrite closed plans or price history.
+        let pending:Vec<_>=self.entries.iter().filter_map(|(k,n)|match n.data.as_ref()?{
+            Item::P(p) if kind=="out" && matches!(p.status.as_str(),"active"|"paused")
+                && search::matches(from,&p.cat)=>Some((k.clone(),p.clone())),
+            _=>None
+        }).collect();
+        let mut remap=|book:&mut Book,category:&str|->Res<String>{
+            if let Some((g, tags)) = category.split_once('·') {
                 let mut mapped = Vec::new();
                 for tag in tags.split('、') {
                     let t = if scope(from).is_empty() {
                         let path = format!("{g}·{tag}");
-                        let mut child = self.settings(kind, &path);
+                        let mut child = book.settings(kind, &path);
                         let label = search::fold(&child.name);
                         if let Some(t) = dest.get(&label) {
                             t.clone()
@@ -353,7 +373,7 @@ impl Book {
                                 )
                             );
                             child.rank = 0;
-                            self.set_item(key(kind, &format!("{to}·{t}")), Item::C(child), 0)?;
+                            book.set_item(key(kind, &format!("{to}·{t}")), Item::C(child), 0)?;
                             dest.insert(label, t.clone());
                             t
                         }
@@ -366,11 +386,18 @@ impl Book {
                         mapped.push(t)
                     }
                 }
-                row.cat = format!("{}·{}", search::parent(to), mapped.join("、"));
+                Ok(format!("{}·{}", search::parent(to), mapped.join("、")))
             } else {
-                row.cat = to.to_owned();
+                Ok(to.to_owned())
             }
+        };
+        for (k, mut row) in rows {
+            row.cat=remap(self,&row.cat)?;
             self.set_item(k, Item::R(row), 0)?;
+        }
+        for (k, mut plan) in pending {
+            plan.cat=remap(self,&plan.cat)?;
+            self.set_item(k,Item::P(plan),0)?;
         }
         let mut c = self.settings(kind, from);
         c.hidden = true;

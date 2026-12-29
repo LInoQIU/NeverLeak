@@ -1,4 +1,22 @@
+# NeverLeak · Build 52 工程交接
+
+**最新交接：Build 54（2.0.0-beta.2）**。从 r3 冻结归档独立创建，真实构建、回归、性能和未验证项见 [qa/Build54.md](qa/Build54.md)。继续执行 [实体设备验收](qa/Build54-PHYSICAL.md)，不要自动发布。
+
+
+**本交接的最新版本是 Beta 1 · Build 53。** 新功能及边界见 [使用说明](docs/BUILD53-USER-GUIDE.md) 与 [验收记录](qa/Build53-r3.md)。以下为上版保留的交接历史。
+
+
+账户页新增分期、订阅与计划记账，只在本地生成流水。未使用计划的旧账本不升级，首次保存计划或确认接收 v5 时先备份。
+
+[本版使用指南](docs/BUILD52-USER-GUIDE.md) · [账本和日期契约](docs/BUILD52-PLAN-RFC.md) · [构建与验收](qa/Build52.md)
+
+---
+
+以下保留之前版本的说明与开发沿革。
+
 # NeverLeak · 工程交接
+
+当前预览版是 **2.0.0-alpha.5（51，r5）**。请先看 [发布说明](RELEASE_NOTES.md)、[r5 弹窗核验](qa/Build51-r5.md)、[r4 真实 Android 核验](qa/Build51-r4.md)、[r3 文案与金额区核验](qa/Build51-r3.md)、[r2 界面核验](qa/Build51-r2.md)、[首版账务验收](qa/Build51.md) 及 [汇率提供方/使用边界](docs/FX-SOURCES.md)。以下稳定版/历史记录供溯源，不代表本轮已经在全部真机上验证。
  
 当前版本 1.1.1（44）的签名状态和验证记录见 [发布交接](RELEASE-CHECKS.md)。
 

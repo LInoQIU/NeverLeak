@@ -1,0 +1,51 @@
+{
+  "appSHA256": "4d7b8bd94cac897f1fdb9b8fb0aa8da4a4d92d3ee1c4209ee415782c50625bbf",
+  "testSHA256": "cd018d59ccb6cd78adf8300d0854d1b771d175137a815f9aa5c99d9828c2a926",
+  "environment": "Dedicated API 36, x86_64 Android emulator, synthetic only",
+  "processColdFirstDisplayMs": [
+    1072,
+    1254,
+    1209
+  ],
+  "instrumentation": {
+    "syntheticRows": 10000,
+    "launchToLedgerReadyMs": 1952,
+    "submitTo100MatchesMs": 494,
+    "frameSamples": 76,
+    "framesOver16_67ms": 76,
+    "p50FrameUs": 91492,
+    "p95FrameUs": 101160,
+    "listenerDroppedReports": 0,
+    "actualScrollPx": 6540,
+    "appPssKiB": 90057,
+    "ledgerFileBytes": 271637
+  },
+  "earlierSameAppRun": {
+    "testPrefix": "fdc0c125b6a6",
+    "instrumentation": {
+      "syntheticRows": 10000,
+      "launchToLedgerReadyMs": 1133,
+      "submitTo100MatchesMs": 547,
+      "frameSamples": 147,
+      "framesOver16_67ms": 147,
+      "p50FrameUs": 23231,
+      "p95FrameUs": 25901,
+      "listenerDroppedReports": 0,
+      "actualScrollPx": 6540,
+      "appPssKiB": 90098,
+      "ledgerFileBytes": 271637
+    },
+    "coldFirstDisplayMs": [
+      669,
+      578,
+      648
+    ]
+  },
+  "host12000Rows": [
+    "ui54-search 12000 rows, q=\"note\": baseline=15002us, toggle=26101us median",
+    "ui54-search 12000 rows, q=\"missingxyz\": baseline=18865us, toggle=32597us median",
+    "ui54-search 12000 rows, q=\"Breakfast\": baseline=18712us, toggle=17969us median",
+    "ui54-search 12000 rows, q=\"wallet qa\": baseline=15519us, toggle=15790us median",
+    "ui54-search 12000 rows, q=\"\": baseline=3538us, toggle=3910us median"
+  ]
+}

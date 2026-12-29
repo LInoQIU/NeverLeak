@@ -29,7 +29,7 @@ final class Tools {
   }
 
   String when(long t) {
-    return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date(t));
+    return new SimpleDateFormat(Lang.en ? "MMM d, yyyy HH:mm" : "yyyy-MM-dd HH:mm", Lang.locale()).format(new Date(t));
   }
 
   private static final String[] STARTS = {"总览", "流水", "", "账户", "直接记账"};
@@ -43,76 +43,92 @@ final class Tools {
     LinearLayout list = a.col();
     for (int page : new int[]{0, 1, 3, 4}) {
       if (page != 0) a.space(list, 8);
-      a.add(list, a.chip(STARTS[page], startPage() == page, () -> {
+      a.add(list, a.chip(Lang.t(STARTS[page]), startPage() == page, () -> {
         Vault.prefs(c).edit().putInt("startPage", page).apply();
         settings();
       }), W, 48);
     }
     a.space(list, 10);
-    a.hint(list, "直接记账会在启动或回到应用后打开今天的支出。已打开的表单会保留，开启应用锁时先解锁。");
-    a.panel("启动页面", list, null, null);
+    a.hint(list, Lang.t("直接记账会在启动或回到应用后打开今天的支出。已打开的表单会保留，开启应用锁时先解锁。"));
+    a.panel(Lang.t("启动页面"), list, null, null);
   }
 
   void settings() {
     LinearLayout panel = a.col();
-    a.label(panel, "记账偏好");
-    a.full(panel, a.line("add", SKY, "启动页面", STARTS[startPage()], this::chooseStart));
+    a.label(panel, Lang.t("记账偏好"));
+    a.full(panel,a.line("star",SKY,Home53.templatesTitle(),Lang.either("管理仅保存在此设备的模板","Manage templates stored on this device"),a.home53::templates));
+    if(a.data!=null&&a.activeCount>0&&a.data.optLong("budget")==0){
+      a.divider(panel);
+      a.full(panel,a.line("target",SKY,Lang.t("设置预算"),"",()->{a.dismiss();a.budget();}));
+    }
     a.divider(panel);
-    a.full(panel, a.line("wallet", PURPLE, "默认付款账户",
-        a.active(a.profile.payment()) ? a.name(a.profile.payment()) : "沿用上次选择", a::choosePayment));
+    a.full(panel, a.line("add", SKY, Lang.t("启动页面"), Lang.t(STARTS[startPage()]), this::chooseStart));
     a.divider(panel);
-    a.full(panel, a.line("folder", AMBER, "分类管理", "自定义分类 · " + CategoryLibrary.MODES[a.library.mode()],
+    a.full(panel, a.line("wallet", PURPLE, Lang.t("默认付款账户"),
+        a.active(a.profile.payment()) ? a.name(a.profile.payment()) : Lang.t("沿用上次选择"), a::choosePayment));
+    a.divider(panel);
+    a.full(panel, a.line("folder", AMBER, Lang.t("分类管理"), Lang.either("编辑分类、细分和排列顺序","Edit and reorder categories and subcategories"),
         () -> a.library.manage("out", "")));
-    a.label(panel, "安全与隐私");
+    a.label(panel, Lang.t("安全与隐私"));
     a.full(
         panel,
-        a.line("finger", BLUE, "应用锁", a.isLocked() ? "已开启 · 点击关闭" : "打开应用时验证身份", a::toggleLock));
+        a.line("finger", BLUE, Lang.t("应用锁"), a.isLocked() ? Lang.t("已开启 · 点击关闭") : Lang.t("打开应用时验证身份"), a::toggleLock));
+    a.hint(panel, Lang.either("账本始终在本机加密保存。","Your ledger is always encrypted on this device."));
+    a.label(panel, Lang.t("显示与应用"));
+    a.full(panel,a.line("gear",SKY,Lang.either("主题","Theme"),a.themeTitle53(),()->a.chooseTheme53(this::settings)));
     a.divider(panel);
-    a.full(panel, a.line("lock", MINT, "本机加密", "已开启 · 密钥由 Android Keystore 管理", null));
-    a.label(panel, "显示与应用");
+    String mode=a.languageMode();
+    a.full(panel,a.line("gear",SKY,Lang.either("语言 / Language","Language / 语言"),
+       mode.equals("zh")?"简体中文":mode.equals("en")?"English":Lang.either("跟随系统","Follow system"),
+       ()->a.chooseLanguage(this::settings)));
+    a.divider(panel);
     a.full(
         panel,
         a.line(
             "wave",
             SKY,
-            "减弱动效",
-            a.reduce ? "已开启 · 已停用滑动过渡和回弹" : "关闭 · 跟随系统动画设置",
+            Lang.t("减弱动效"),
+            a.reduce ? Lang.t("已开启 · 已停用滑动过渡和回弹") : Lang.t("关闭 · 跟随系统动画设置"),
             () -> {
               a.reduce = !a.reduce;
               Vault.prefs(c).edit().putBoolean("reduce", a.reduce).apply();
+              a.scrollFeedback(a.scroll);
+              a.scrollFeedback(a.reader);
               a.dock.refresh();
               settings();
             }));
     a.divider(panel);
-    a.full(panel, a.line("load", BLUE, "检查更新", updates.summary(), updates::show));
+    a.full(panel, a.line("load", BLUE, Lang.t("检查更新"), updates.summary(), updates::show));
     a.divider(panel);
-    a.full(panel, a.line("info", SUB, "使用说明", "NeverLeak  " + updates.current, this::help));
-    a.panel("安全与偏好", panel, null, null);
+    a.full(panel, a.line("info", SUB, Lang.t("使用说明"), "NeverLeak  " + updates.current, this::help));
+    a.panel(Lang.t("安全与偏好"), panel, null, null);
   }
 
   String status() {
     SharedPreferences p = Vault.prefs(c);
-    if (p.getBoolean("dailyError", false)) return "本机快照未完成，请检查空间";
-    if (p.getBoolean("autoError", false)) return "外部备份失败，请检查授权";
-    if (!Vault.exists(Vault.schedule(c))) return "本机快照已开启 · 可选外部目录";
+    if (p.getBoolean("dailyError", false)) return Lang.t("本机快照未完成，请检查空间");
+    if (p.getBoolean("autoError", false)) return Lang.t("外部备份失败，请检查授权");
+    if (!Vault.exists(Vault.schedule(c))) return Lang.t("本机快照已开启 · 可选外部目录");
     long last = p.getLong("last", 0);
-    return last == 0 ? "已启用外部备份" : "上次外部备份  " + when(last);
+    return last == 0 ? Lang.t("已启用外部备份") : Lang.t("上次外部备份  ") + when(last);
   }
 
   void help() {
     LinearLayout panel = a.col();
-    guide(panel, "余额如何计算", "以人民币记账。每个账户从开始日第一笔账之前的余额算起。信用卡欠款可填负数，还款记为转入信用卡。所有账户的当前余额包含负数。");
-    guide(panel, "选择分类", "点大类即可记账。点下方常用项或「更多」可选最多三项细分，取消最后一项会保留大类。「搜索分类」可用别名、拼音和首字母，例如购车、maifang、gfsf。");
-    guide(panel, "查找流水", "右上角切换月份或全部日期。账户和分类可组合筛选。「关联」包括同义词和部分未细分的旧账。精确统计请用「类型与分类」选定细分项。");
-    guide(panel, "选择日期", "总览切换月份只影响收支、预算和流水。记账时请核对日期。统计页可滑动查看当月每日余额。");
-    guide(panel, "修正账目", "点已有流水可修改、复制或删除。长按流水可多选，全选涵盖筛选结果的全部页面。点账户可编辑起始日与余额。转账同时更新两个账户，收支统计不重复计入。");
-    guide(panel, "本地与隐私", "仅检查更新时连接 GitHub，不上传账本。自动检查默认关闭。眼睛按钮隐藏概览和账户选择器的金额，编辑与同步核对仍会显示金额。应用锁开启后切到后台即锁定。");
-    guide(panel, "保留数据", "卸载或清除数据会丢失本机账本和快照。使用新增细分前请将同步设备都升级到 1.1.0 或更高版本。请把加密文件另存到安全位置，保管好密码。单个解密账本最大 48 MiB。");
+    guide(panel,FxUi.tr("多币种与汇率","Currencies and rates"),FxUi.tr("总资产包括已归档账户的余额。估算资产或换算金额时，优先使用手动汇率。历史收支和预算按记账时的汇率折算为人民币；转账只计手续费，不计本金。","Total assets include archived accounts. Manual rates take priority for asset estimates and conversions. Income, expenses and budgets use CNY values at the recorded rates. Only transfer fees count as spending."));
+    guide(panel, Lang.t("余额如何计算"), FxUi.tr("账户余额从期初余额算起，始终用账户币种显示。信用卡欠款可填负数，还款请记为转账。","Each balance starts with the opening amount and is shown in the account currency. Credit card debt can be negative; record repayments as transfers."));
+    guide(panel, Lang.t("选择分类"), Lang.t("只选大类也能记账。如需细分，可在常用项或「更多」里选至多三项。取消所有细分后仍保留大类。搜索支持别名、拼音和拼音首字母。"));
+    guide(panel, Lang.t("查找流水"), Lang.t("右上角切换月份或全部日期。账户和分类可组合筛选。「关联」包括同义词和部分未细分的旧账。精确统计请用「类型与分类」选定细分项。"));
+    guide(panel, Lang.t("选择日期"), Lang.t("总览切换月份只影响收支、预算和流水。记账时请核对日期。统计页可滑动查看当月每日余额。"));
+    guide(panel, Lang.t("修正账目"), Lang.t("点一笔流水可编辑、复制或删除。长按可多选；「全选」包括所有符合筛选条件的流水，不只是当前页。点账户可改起始日和期初余额。转账本金不计收支，手续费计为支出。"));
+    guide(panel, Lang.t("本地与隐私"), FxUi.tr("账本在本机加密保存，密钥由 Android Keystore 管理。检查更新和在线汇率可以分别开关。在线汇率默认开启，只在需要时获取公开参考汇率，不上传账本。隐藏金额只影响显示。如需在打开应用时验证身份，请开启应用锁。","Your ledger is encrypted locally using a key managed by Android Keystore. Update checks and online rates have separate switches. Online rates are on by default and fetched only when needed. Your ledger is not uploaded. Hiding amounts only changes what you see. Turn on App lock to require identity verification."));
+    guide(panel, Lang.t("保留数据"), Lang.t("卸载应用或清除数据会删除本机账本和快照。请在应用外保存一份加密备份，并另行保管密码。单个账本解密后不能超过 48 MiB。"));
+    guide(panel,FxUi.tr("同步设备的版本","Versions for sync"),FxUi.tr("内置细分分类需 1.1.0 或更新版本。使用自定义分类需 Build 49，卡组织需 Build 50 r3，外币或转账手续费需 Build 51。含计划记账的账本需 Build 52 或兼容新版；旧版会拒绝读取。同步前请先升级所有设备，不要降级账本。","Built-in subcategories need version 1.1.0 or later. Custom categories need Build 49, card networks need Build 50 r3, and foreign currencies or transfer fees need Build 51. A ledger with scheduled entries needs Build 52 or a compatible later version; older apps will reject it. Upgrade all devices before syncing. Do not downgrade the ledger."));
     a.space(panel, 16);
     a.full(
         panel,
         a.button(
-            "开源许可",
+            Lang.t("开源许可"),
             false,
             () ->
                 a.work(
@@ -125,10 +141,10 @@ final class Tools {
                     text -> {
                       LinearLayout body = a.col();
                       a.full(body, a.txt(text, 12, SUB, false));
-                      a.panel("开源许可", body, null, null);
+                      a.panel(Lang.t("开源许可"), body, null, null);
                     },
                     a::note)));
-    a.panel("使用说明", panel, null, null);
+    a.panel(Lang.t("使用说明"), panel, null, null);
   }
 
   void guide(LinearLayout l, String t, String s) {
@@ -139,42 +155,44 @@ final class Tools {
 
   void syncMenu() {
     LinearLayout l = a.col();
-    a.full(l, a.line("qr", BLUE, "出示加密二维码", "在这台手机上生成同步码", () -> password(QR_SEND, null, null)));
+    a.full(l, a.line("qr", BLUE, Lang.t("出示加密二维码"), Lang.t("在这台手机上生成同步码"), () -> password(QR_SEND, null, null)));
     a.divider(l);
-    a.full(l, a.line("scan", PURPLE, "扫描同步码", "读取另一台手机的加密账本", a.codes::request));
-    a.label(l, "同步文件 · 适合大账本或异地传输");
-    a.full(l, a.line("save", BLUE, "导出同步文件", "设置密码，保存完整账本", this::export));
+    a.full(l, a.line("scan", PURPLE, Lang.t("扫描同步码"), Lang.t("读取另一台手机的加密账本"), a.codes::request));
+    a.label(l, Lang.t("同步文件 · 适合大账本或异地传输"));
+    a.full(l, a.line("save", BLUE, Lang.t("导出同步文件"), Lang.t("设置密码，保存完整账本"), this::export));
     a.divider(l);
-    a.full(l, a.line("sync", MINT, "导入同步文件", "先看差异，再决定是否合并", () -> pick(false)));
-    guide(l, "两台手机在身边", "发送方设置密码并出示二维码，接收方扫码后输入同一密码。多张码会循环播放，扫齐后才能核对差异。");
-    guide(l, "让两边保持一致", "合并只更新接收方。若两边都有新记录，再反向同步一次。请单独告知密码。");
-    guide(l, "冲突如何处理", "单边改动自动采用。两边都改过、删除与修改相遇或发现疑似重复时，由你选择。独立创建的账户不会按名称强行合并。");
-    a.panel("跨设备同步", l, null, null);
+    a.full(l, a.line("sync", MINT, Lang.t("导入同步文件"), Lang.t("先看差异，再决定是否合并"), () -> pick(false)));
+    guide(l, Lang.t("两台手机在身边"), Lang.t("发送方设置密码并出示二维码，接收方扫码后输入同一密码。如果有多张二维码，会循环显示；扫完全部二维码后即可核对改动。"));
+    guide(l, Lang.either("同步回另一台设备","Sync back to the other device"), Lang.t("合并只更新接收方。若两边都有新记录，再反向同步一次。请单独告知密码。"));
+    guide(l, Lang.t("冲突如何处理"), Lang.t("只有一台设备改过的记录会自动同步。两台设备都改过同一笔、一边删除而另一边修改，或出现疑似重复时，你可以选择保留哪一笔。分别创建的同名账户不会自动合并。"));
+    a.panel(Lang.t("跨设备同步"), l, null, null);
   }
 
   void backupMenu() {
     LinearLayout l = a.col();
-    a.full(l, a.line("save", BLUE, "导出加密备份", "可用于换机或同步", this::export));
+    a.full(l,a.line("save",SKY,Lang.either("导出 CSV 表格","Export CSV"),Lang.either("按日期和账户导出明文流水；不能用于恢复","Plaintext transactions by date and account; not a backup"),a.csv53::open));
     a.divider(l);
-    a.full(l, a.line("load", AMBER, "换机或完整恢复", "替换本机账本 · 兼容旧版 JSON", () -> pick(true)));
+    a.full(l, a.line("save", BLUE, Lang.t("导出加密备份"), Lang.t("可用于换机或同步"), this::export));
     a.divider(l);
-    a.full(l, a.line("clock", PURPLE, "本机快照", "记账日、批量删除和导入前的副本", this::snapshots));
+    a.full(l, a.line("load", AMBER, Lang.t("换机或完整恢复"), Lang.t("替换本机账本 · 兼容旧版 JSON"), () -> pick(true)));
+    a.divider(l);
+    a.full(l, a.line("clock", PURPLE, Lang.t("本机快照"), Lang.either("日常自动备份，以及批量删除或导入前的备份","Daily snapshots and backups made before bulk deletion or import"), this::snapshots));
     a.divider(l);
     boolean enabled = Vault.exists(Vault.schedule(c));
-    a.full(l, a.line("folder", MINT, enabled ? "更换备份目录" : "开启定期文件备份", status(), this::folder));
+    a.full(l, a.line("folder", MINT, enabled ? Lang.t("更换备份目录") : Lang.t("开启定期文件备份"), status(), this::folder));
     if (enabled) {
       a.space(l, 10);
       LinearLayout actions = a.row();
       a.grow(
           actions,
           a.button(
-              "立即备份",
+              Lang.t("立即备份"),
               false,
               () ->
                   a.work(
                       () -> Vault.auto(c, true),
                       ok -> {
-                        a.note(ok ? "备份已写入并校验" : "备份失败，请重新选择目录");
+                        a.note(ok ? Lang.t("备份已写入并校验") : Lang.t("备份失败，请重新选择目录"));
                         backupMenu();
                       },
                       a::note)),
@@ -183,13 +201,13 @@ final class Tools {
       a.grow(
           actions,
           a.button(
-              "关闭定期备份",
+              Lang.t("关闭定期备份"),
               false,
               () ->
                   a.confirm(
-                      "关闭定期备份？",
-                      "已保存的备份文件不会删除。",
-                      "关闭",
+                      Lang.t("关闭定期备份？"),
+                      Lang.t("已保存的备份文件不会删除。"),
+                      Lang.t("关闭"),
                       () ->
                           a.work(
                               () -> {
@@ -201,23 +219,25 @@ final class Tools {
           46);
       a.full(l, actions);
     }
-    a.hint(l, "授权文件夹后会新建独立目录，立即备份一次。之后有变动时约每天备份，实际时间由系统安排。外部文件由你管理，不会自动删除。");
-    a.hint(l, "卸载会清除本机快照，请至少保留一份应用外的备份。");
-    a.panel("备份与迁移", l, null, null);
+    a.hint(l, Lang.t("选定文件夹后，应用会新建一个子文件夹并立即备份。账本有变化时，系统会安排约每天一次的备份。应用不会自动删除这个文件夹里的备份。"));
+    a.hint(l, Lang.t("卸载会清除本机快照，请至少保留一份应用外的备份。"));
+    a.panel(Lang.t("备份与迁移"), l, null, null);
   }
 
   void snapshots() {
     List<File> files = Vault.snapshots(c, "");
     LinearLayout l = a.col();
-    if (files.isEmpty()) a.hint(l, "还没有可以恢复的本机快照。");
+    if (files.isEmpty()) a.hint(l, Lang.t("还没有可以恢复的本机快照。"));
     for (File f : files) {
       String title =
           f.getName().startsWith("day")
-              ? "记账日快照"
-              : f.getName().startsWith("library-") ? "首次修改分类前账本"
-              : f.getName().startsWith("merge-") ? "合并分类前账本"
-              : f.getName().startsWith("batch") ? "批量删除前账本"
-              : f.getName().startsWith("upgrade") ? "升级前账本" : "导入前账本";
+              ? Lang.either("每日自动备份","Daily snapshot")
+              : f.getName().startsWith("fx-before-v4-") ? FxUi.tr("启用多币种前账本","Before multi-currency")
+              : f.getName().startsWith("v2-before-networks-") ? Lang.either("启用卡组织前账本","Before card networks")
+              : f.getName().startsWith("library-") ? Lang.t("首次修改分类前账本")
+              : f.getName().startsWith("merge-") ? Lang.t("合并分类前账本")
+              : f.getName().startsWith("batch") ? Lang.t("批量删除前账本")
+              : f.getName().startsWith("upgrade") ? Lang.t("升级前账本") : Lang.t("导入前账本");
       a.full(
           l,
           a.line(
@@ -228,15 +248,15 @@ final class Tools {
               () -> a.work(() -> Vault.open(Vault.read(f)), raw -> review(raw, true), a::note)));
       a.divider(l);
     }
-    a.hint(l, "点选快照可先核对余额和笔数。确认后才会替换账本。");
-    a.panel("本机快照", l, null, null);
+    a.hint(l, Lang.t("点选快照可先核对余额和笔数。确认后才会替换账本。"));
+    a.panel(Lang.t("本机快照"), l, null, null);
   }
 
   void launch(Intent i, int code) {
     try {
       a.startActivityForResult(i, code);
     } catch (Exception e) {
-      a.note("无法打开系统文件选择器");
+      a.note(Lang.t("无法打开系统文件选择器"));
     }
   }
 
@@ -272,7 +292,7 @@ final class Tools {
     if (i == null || i.getData() == null) return;
     Uri uri = i.getData();
     if (!"content".equals(uri.getScheme())) {
-      a.note("请选择系统文档");
+      a.note(Lang.t("请选择系统文档"));
       return;
     }
     if (code == EXPORT || code == FOLDER) password(code, uri, null);
@@ -295,41 +315,41 @@ final class Tools {
     boolean create = code == EXPORT || code == FOLDER || code == QR_SEND;
     LinearLayout l = a.col();
     int flags = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
-    EditText first = a.edit(create ? "至少 8 个字符" : "输入发送方设置的密码", "", 128);
+    EditText first = a.edit(create ? Lang.t("至少 8 个字符") : (code==QR_RECEIVE?Lang.either("输入对方设置的同步密码","Enter the sender’s sync password"):Lang.either("输入备份文件的密码","Enter the backup password")), "", 128);
     first.setInputType(flags);
     a.full(l, first);
-    EditText second = a.edit("再输入一次", "", 128);
+    EditText second = a.edit(Lang.t("再输入一次"), "", 128);
     second.setInputType(flags);
     if (create) {
       a.space(l, 10);
       a.full(l, second);
     }
-    a.hint(l, create ? "使用独立长密码。忘记密码无法恢复文件，请妥善保管。" : "密码仅在本机验证。");
-    if (code == FOLDER) a.hint(l, "系统会在所选位置创建专用子目录。自动备份所需的文件密钥会加密保存在本机，关闭定期备份会删除配置。");
+    a.hint(l,create?Lang.either("请使用不与其他账户共用的长密码，并妥善保存。忘记密码就无法解锁。","Use a long, unique password and keep it safe. Without it, you cannot unlock the encrypted data."):Lang.t("密码仅在本机验证。"));
+    if (code == FOLDER) a.hint(l, Lang.t("系统会在所选位置创建专用子目录。自动备份所需的文件密钥会加密保存在本机，关闭定期备份会删除配置。"));
     TextView state = a.txt("", 13, SKY, false);
     a.space(l, 8);
     a.full(l, state);
     a.panel(
         code == QR_SEND
-            ? "设置同步码密码"
-            : code == QR_RECEIVE ? "解锁同步码" : code == FOLDER ? "设置自动备份密码" : create ? "加密导出" : "解锁备份",
+            ? Lang.t("设置同步码密码")
+            : code == QR_RECEIVE ? Lang.t("解锁同步码") : code == FOLDER ? Lang.t("设置自动备份密码") : create ? Lang.t("加密导出") : Lang.t("解锁备份"),
         l,
-        code == QR_SEND ? "生成加密二维码" : create ? "确认并保存" : "解锁并核对",
+        code == QR_SEND ? Lang.t("生成加密二维码") : create ? Lang.t("确认并保存") : Lang.t("解锁并核对"),
         () -> {
           if (a.saving) return;
           if (create && first.length() < 8) {
-            a.note("密码至少 8 个字符");
+            a.note(Lang.t("密码至少 8 个字符"));
             return;
           }
           if (create && !TextUtils.equals(first.getText(), second.getText())) {
-            a.note("两次密码不一致");
+            a.note(Lang.t("两次密码不一致"));
             return;
           }
           if (first.length() == 0) return;
           char[] secret = new char[first.length()];
           first.getText().getChars(0, first.length(), secret, 0);
           Dialog current = a.sheet;
-          state.setText(create ? "正在加密，请稍候…" : "正在验证文件，请稍候…");
+          state.setText(create ? Lang.t("正在加密，请稍候…") : Lang.t("正在验证文件，请稍候…"));
           a.getSystemService(android.view.inputmethod.InputMethodManager.class)
               .hideSoftInputFromWindow(first.getWindowToken(), 0);
           first.setEnabled(false);
@@ -345,13 +365,13 @@ final class Tools {
                         Vault.portableFile(Vault.open(Vault.read(Vault.file(c))), secret);
                     if (code == QR_SEND) {
                       if (packed.length > QrFrames.MAX_BYTES)
-                        throw new IOException("加密后超过 60 KiB，请改用同步文件，账本未截断");
+                        throw new IOException(Lang.t("加密后超过 60 KiB，请改用同步文件，账本未截断"));
                       return packed;
                     }
                     Vault.output(c, dest, packed);
                     try (InputStream in = c.getContentResolver().openInputStream(dest)) {
                       if (!Arrays.equals(packed, Vault.take(in, Vault.MAX_PACK)))
-                        throw new IOException("导出文件校验失败");
+                        throw new IOException(Lang.t("导出文件校验失败"));
                     }
                   } else return Vault.importFile(file, secret);
                   return EMPTY;
@@ -364,7 +384,7 @@ final class Tools {
                   if (a.sheet == current && current.isShowing()) a.codes.send(bytes);
                 } else if (create) {
                   if (a.sheet == current) a.dismiss();
-                  a.note(code == FOLDER ? "已创建目录并完成首次备份" : "已导出加密文件并校验");
+                  a.note(code == FOLDER ? Lang.t("已创建目录并完成首次备份") : Lang.t("已导出加密文件并校验"));
                 } else if (a.sheet == current && current.isShowing()) {
                   first.setEnabled(true);
                   second.setEnabled(true);
@@ -404,7 +424,7 @@ final class Tools {
 
     JSONObject command(String op) {
       return obj(
-          "op", op, "replace", replace, "choices", choices, "today", Vault.date("yyyy-MM-dd"));
+          "op", op, "replace", replace, "choices", choices, "today", Vault.date("yyyy-MM-dd"), "displayLang", Lang.en ? "en" : "zh");
     }
 
     void begin() {
@@ -434,17 +454,17 @@ final class Tools {
       LinearLayout l = a.col();
       a.hint(
           l,
-          naming ? "两端分别创建了同名分类。保留两边的分类和流水，选择哪一边沿用原名。" : near
-              ? "两台手机新增的流水只有金额不同。若是两次消费，可保留两笔。"
-              : duplicate ? "两台手机各新增了一笔内容完全相同的流水。" : "两边的记录存在差异。选择要保留的版本，最后统一确认。");
+          naming ? Lang.t("两端分别创建了同名分类。保留两边的分类和流水，选择哪一边沿用原名。") : near
+              ? Lang.t("两台手机新增的流水只有金额不同。若是两次消费，可保留两笔。")
+              : duplicate ? Lang.t("两台手机各新增了一笔内容完全相同的流水。") : Lang.t("两边的记录存在差异。选择要保留的版本，最后统一确认。"));
       String[] title =
-          naming ? new String[] {"本机沿用原名", "对方沿用原名"} : duplicate ? new String[] {"只保留一笔", "两笔都保留"} : new String[] {"使用本机版本", "使用对方版本"};
+          naming ? new String[] {Lang.t("本机沿用原名"), Lang.t("对方沿用原名")} : duplicate ? new String[] {Lang.t("只保留一笔"), Lang.t("两笔都保留")} : new String[] {Lang.t("使用本机版本"), Lang.t("使用对方版本")};
       for (int i = 0; i < 2; i++) {
         boolean remote = i == 1;
         a.space(l, 13);
         LinearLayout block = a.card();
         a.pad(block, 14, 13);
-        a.full(block, a.txt(remote ? "对方" : "本机", 13, remote ? MINT : SKY, true));
+        a.full(block, a.txt(remote ? Lang.t("对方") : Lang.t("本机"), 13, remote ? MINT : SKY, true));
         a.space(block, 7);
         a.full(block, a.txt(item.optString(remote ? "theirs" : "mine"), 16, TEXT, true));
         a.space(block, 12);
@@ -467,7 +487,7 @@ final class Tools {
         a.full(
             l,
             a.button(
-                "两笔都保留",
+                Lang.t("两笔都保留"),
                 false,
                 () -> {
                   put(choices, key, "both");
@@ -482,7 +502,7 @@ final class Tools {
         a.full(
             l,
             a.button(
-                "上一处",
+                Lang.t("上一处"),
                 false,
                 () -> {
                   step--;
@@ -490,7 +510,7 @@ final class Tools {
                 }));
       }
       a.panel(
-          item.optString("type") + "  " + (step + 1) + " / " + conflicts.length(), l, null, null);
+          Lang.t(item.optString("type")) + "  " + (step + 1) + " / " + conflicts.length(), l, null, null);
     }
 
     void counts(LinearLayout l, String title, JSONObject v, int color) {
@@ -500,13 +520,15 @@ final class Tools {
       a.full(
           block,
           a.txt(
-              title + "    " + v.optInt("accounts") + " 个账户 · " + v.optInt("rows") + " 笔",
+              title + "    " + Lang.accounts(v.optInt("accounts")) + " · " + Lang.entries(v.optInt("rows")),
               13,
               color,
               true));
       a.space(block, 3);
+      if(v.optBoolean("historicalCny"))a.hint(block,FxUi.tr("按记账时的汇率折算为人民币，不是当前估值。","CNY at the rates recorded, not today’s estimated value."));
+      if(v.optInt("unpriced")>0){int n=v.optInt("unpriced");a.hint(block,Lang.en?"Items excluded because a rate is missing: "+n:"有 "+n+" 项金额缺少汇率，未计入合计。");}
       long t = v.optLong("total");
-      a.add(block, a.number("¥ " + (t < 0 ? "−" : "") + money(t), 22, TEXT), W, 31);
+      a.add(block, a.number(Lang.cny() + (t < 0 ? "−" : "") + money(t), 22, TEXT), W, 31);
       a.full(l, block);
     }
 
@@ -514,32 +536,32 @@ final class Tools {
       LinearLayout l = a.col();
       JSONObject local = report.optJSONObject("local"), remote = report.optJSONObject("remote");
       boolean identical = report.optBoolean("identical") && a.loaded;
-      if (a.loaded) counts(l, "本机", local, SUB);
-      counts(l, "文件", remote, SKY);
-      if (!replace && !identical) counts(l, "合并后", report.optJSONObject("result"), MINT);
+      if (a.loaded) counts(l, Lang.t("本机"), local, SUB);
+      counts(l, Lang.t("文件"), remote, SKY);
+      if (!replace && !identical) counts(l, Lang.t("合并后"), report.optJSONObject("result"), MINT);
       if (replace && report.optBoolean("restoresHidden"))
-        a.hint(l, report.optBoolean("remoteHidden") ? "恢复后将隐藏金额。" : "恢复后将显示金额。");
-      if (identical) a.hint(l, "账户、分类、流水与预算版本一致，无需重复导入。");
+        a.hint(l, report.optBoolean("remoteHidden") ? Lang.t("恢复后将隐藏金额。") : Lang.t("恢复后将显示金额。"));
+      if (identical) a.hint(l, Lang.t("账户、分类、流水与预算版本一致，无需重复导入。"));
       else {
         if (!replace
             && report.optInt("shared") == 0
             && local.optInt("accounts") > 0
             && remote.optInt("accounts") > 0) {
           a.space(l, 11);
-          a.full(l, a.txt("两个账本没有共同账户，合并会把两边的余额相加。请确认它们对应不同的资金。", 14, AMBER, true));
+          a.full(l, a.txt(Lang.t("两个账本没有共同账户，合并会把两边的余额相加。请确认它们对应不同的资金。"), 14, AMBER, true));
         }
         a.hint(
             l,
-            "记录变动　新增 "
+            Lang.t("记录变动　新增 ")
                 + report.optInt("added")
-                + "　更新 "
+                + Lang.t("　更新 ")
                 + report.optInt("changed")
-                + "　删除 "
+                + Lang.t("　删除 ")
                 + report.optInt("removed"));
         JSONArray differences = report.optJSONArray("changes");
         if (!replace && differences != null && differences.length() > 0) {
           int total = report.optInt("added") + report.optInt("changed") + report.optInt("removed");
-          a.label(l, total > differences.length() ? "前 " + differences.length() + " 处变动" : "变动明细");
+          a.label(l, total > differences.length() ? Lang.t("前 ") + differences.length() + Lang.t(" 处变动") : Lang.t("变动明细"));
           for (int i = 0; i < differences.length(); i++) {
             if (i > 0) a.divider(l);
             TextView detail = a.txt(differences.optString(i), 13, TEXT, false);
@@ -547,13 +569,13 @@ final class Tools {
             a.full(l, detail);
           }
         }
-        a.hint(l, replace ? "完整恢复将替换本机账本。若要保留两边的改动，请取消并选择跨设备同步。" : "合并后，可向另一台手机出示新二维码或发送文件，再合并一次。");
-        if (a.loaded) a.hint(l, "写入前会自动保留本机快照，可从备份页恢复。");
+        a.hint(l, replace ? Lang.t("恢复备份会替换这台设备上的账本。要保留两边的改动，请取消并选择「跨设备同步」。") : Lang.t("合并后，可向另一台手机出示新二维码或发送文件，再合并一次。"));
+        if (a.loaded) a.hint(l, Lang.t("写入前会自动保留本机快照，可从备份页恢复。"));
       }
       a.panel(
-          identical ? "账本已一致" : replace ? "核对恢复内容" : "核对合并结果",
+          identical ? Lang.t("账本已一致") : replace ? Lang.t("核对恢复内容") : Lang.t("核对合并结果"),
           l,
-          identical ? "完成" : replace ? "确认替换" : "确认合并",
+          identical ? Lang.t("完成") : replace ? Lang.t("确认替换") : Lang.t("确认合并"),
           () -> {
             if (identical) {
               a.dismiss();
@@ -565,7 +587,7 @@ final class Tools {
                     a.save(
                         command("apply"),
                         raw,
-                        replace ? "账本已恢复" : "已合并账本",
+                        replace ? Lang.t("账本已恢复") : Lang.t("已合并账本"),
                         () -> {
                           a.reset();
                           a.page = 0;
@@ -583,7 +605,7 @@ final class Tools {
                         },
                         a::note);
                 };
-            if (replace) a.confirm("用文件替换账本？", "请核对上方账户数量、流水笔数和余额。", "替换", apply);
+            if (replace) a.confirm(Lang.t("用文件替换账本？"), Lang.t("请核对上方账户数量、流水笔数和余额。"), Lang.t("替换"), apply);
             else apply.run();
           });
     }

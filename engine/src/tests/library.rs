@@ -143,3 +143,25 @@ fn library_four_meals() {
         .edit(&json!({"op":"categoryDelete","kind":"out","id":"餐饮·@snail","today":"2024-03-05"}))
         .is_err());
 }
+
+#[test]
+fn alpha50_localized_search_and_preview_never_rewrite_records(){
+    let mut b=legacy();
+    b.edit(&json!({"op":"row","id":"fifty","kind":"out","cat":"餐饮·早餐、午餐","amount":"1.50","day":"2024-03-01","today":"2024-03-05","a":"a","note":"餐饮 original"})).unwrap();
+    assert_eq!(b.label_en("out","餐饮·早餐、午餐"),"Dining · Breakfast, Lunch");
+    let bytes_before=bytes(&b).unwrap();
+    for (q,n) in [("Breakfast",1),("BREAKFAST",1),("unmatched_class",0)] {
+        assert_eq!(b.view(&json!({"month":"2024-03","q":q})) .unwrap()["matches"],n);
+    }
+    assert_eq!(b.view(&json!({"month":"2024-03","q":"Breakfast","literal":true})).unwrap()["matches"],0);
+    let old=legacy();
+    let (zh,raw)=old.reconcile(&b,&json!({}),true).unwrap();
+    let (en,tr)=old.reconcile(&b,&json!({"displayLang":"en"}),true).unwrap();
+    assert_eq!(bytes(&zh).unwrap(),bytes(&en).unwrap());
+    assert!(tr["changes"][0].as_str().unwrap().contains("Added: "));
+    assert!(tr["changes"][0].as_str().unwrap().contains("Breakfast, Lunch"));
+    assert!(tr["changes"][0].as_str().unwrap().contains("餐饮 original"));
+    assert_eq!(raw["added"],tr["added"]);assert_eq!(bytes_before,bytes(&b).unwrap());
+    set(&mut b,"@custom","早餐",false).unwrap();assert_eq!(b.label_en("out","@custom"),"早餐");
+    set(&mut b,"餐饮","我的餐饮",false).unwrap();assert_eq!(b.label_en("out","餐饮·早餐"),"我的餐饮 · Breakfast");
+}

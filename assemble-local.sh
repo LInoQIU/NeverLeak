@@ -18,7 +18,7 @@ variant=NeverLeak
 link_opts=()
 if [[ "${PREVIEW:-}" == 1 ]]; then
     variant=NeverLeak-preview
-    link_opts+=(--rename-manifest-package cn.xiaoyu.ledger.preview34)
+    link_opts+=(--rename-manifest-package cn.xiaoyu.ledger.alpha)
     sed -i 's/android:label="NeverLeak"/android:label="NeverLeak 体验"/' AndroidManifest.xml
 fi
 "$B/aapt2" link "${link_opts[@]}" -I "$J" --manifest AndroidManifest.xml --java gen -o base.apk res.zip

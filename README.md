@@ -1,7 +1,30 @@
+# NeverLeak
+
+**当前版本：2.0.0 · Build 55**。见 [更新说明](RELEASE_NOTES.md)、[RC 压力验收](qa/Build55.md) 与 [发布候选说明](docs/BUILD55-RELEASE-CANDIDATE.md)。下方较早版本记录保留为历史，不代表当前版本。
+
+**当前预览：2.0.0-beta.2 · Build 54**。详见 [本版变化](docs/BUILD54-CHANGES.md)、[验收报告](qa/Build54.md)、[实体测试清单](qa/Build54-PHYSICAL.md)。预览包不是正式商店签名版。
+
+## 上一开发预览：2.0.0-beta.1 / Build 53 r3
+
+本版新增 CSV、月年统计、三主题、随手记模板、固定布局首页、流水及计划票据，账户保留原列表。详见[使用指南](docs/BUILD53-USER-GUIDE.md)、[复现构建](docs/BUILD53-BUILD.md)、[本版验收](qa/Build53-r3.md)和[设计规范](DESIGN.md)。
+
+## 上一开发预览：2.0.0-alpha.6 / Build 52
+
+账户页新增分期、订阅与计划记账，只在本地生成流水。未使用计划的旧账本不升级，首次保存计划或确认接收 v5 时先备份。
+
+[本版使用指南](docs/BUILD52-USER-GUIDE.md) · [账本和日期契约](docs/BUILD52-PLAN-RFC.md) · [构建与验收](qa/Build52.md)
+
+---
+
+以下保留之前版本的说明与开发沿革。
+
 <p align="center">
   <img src="docs/showcase/logo.svg" width="94" alt="NeverLeak">
 </p>
 <h1 align="center">NeverLeak</h1>
+
+> **2.0 测试分支：Alpha 5 · Build 51 r5** · [发布说明](RELEASE_NOTES.md) · [r5 弹窗核验](qa/Build51-r5.md) · [Pixel 实屏与文案审核](qa/Build51-r4.md) · [首版核账记录](qa/Build51.md)。22 币种原币记账、跨币转账与独立手续费；可关闭的公共参考汇率默认联网，账本不发给汇率服务。下方稳定版介绍及历史信息保留供对照。
+
 <p align="center"><strong>一本留在你手机里的 Android 账本。</strong></p>
 <p align="center">分开记微信、银行卡和饭卡，合起来看手上还有多少钱。</p>
 <p align="center">

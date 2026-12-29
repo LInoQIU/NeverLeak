@@ -1,0 +1,19 @@
+{
+  "result": "PASS",
+  "scope": "actual Rust plan_math.rs vs independent Python datetime and arbitrary-precision integer oracles",
+  "seed": 52012026,
+  "checked": 139145,
+  "counts": {
+    "all_dates": 109573,
+    "after_boundaries": 6,
+    "random_due": 7000,
+    "random_seek": 7000,
+    "exact_anchors": 1760,
+    "exact_seek": 1222,
+    "integer_split": 12579,
+    "split_boundary": 5
+  },
+  "rust_source_sha256": "ed39fddc6f32ce46a67e074e2f734d6a282b3d04f9275166771d558caee61b7c",
+  "business_vectors": 26,
+  "business_cases_are_not_yet_product_test_results": true
+}

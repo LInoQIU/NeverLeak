@@ -9,19 +9,16 @@ struct Totals {
     transfer: i64,
     net: i64,
     change: i64,
+    #[serde(skip_serializing_if="fx::zero")] fees:i64,
+    #[serde(skip_serializing_if="fx::zero")] unpriced:i64,
 }
 
 impl Totals {
     fn record(&mut self, row: &Row, account: &str) {
         self.count += 1;
-        match row.kind.as_str() {
-            "out" => self.expense += row.value,
-            "in" => self.income += row.value,
-            _ => {
-                self.moves += 1;
-                self.transfer += row.value;
-            }
-        }
+        self.expense+=row.expense();self.income+=row.income();
+        if row.kind=="move"{self.moves+=1;self.transfer+=row.booked().unwrap_or(0);self.fees+=row.fee_booked().unwrap_or(0);}
+        if row.missing_flow() || row.kind=="move"&&row.booked().is_none(){self.unpriced+=1;}
         self.net = self.income - self.expense;
         self.change += row.net(account);
     }
@@ -33,11 +30,11 @@ impl Row {
     }
     pub(super) fn net(&self, id: &str) -> i64 {
         match self.kind.as_str() {
-            "in" => self.value,
-            "out" => -self.value,
-            _ if id.is_empty() => 0,
-            _ if id == self.a => -self.value,
-            _ => self.value,
+            "in" => self.income(),
+            "out" => -self.expense(),
+            _ if id.is_empty() => -self.fee_booked().unwrap_or(0),
+            _ if id == self.a => -self.booked().unwrap_or(0)-self.fee_booked().unwrap_or(0),
+            _ => self.booked().unwrap_or(0),
         }
     }
 }
@@ -53,6 +50,14 @@ impl Book {
         let ty = s(q, "kind");
         let cat = s(q, "category");
         let search = search::Query::new(s(q,"q"), q["literal"]==true, self.hidden);
+        // The two modes can differ even without inferred matches: separate search terms may
+        // occur in different fields, whereas literal mode looks for a contiguous phrase.
+        // Only the history UI opts in. Compare membership in the same filtered pass BEFORE
+        // pagination; discard the secondary predicate as soon as one differing row is found.
+        let compare_literal = selection.is_none() && q["compareLiteral"] == true
+            && q["literal"] != true && !s(q,"q").trim().is_empty();
+        let mut alternate = compare_literal.then(|| search::Query::new(s(q,"q"), true, self.hidden));
+        let mut literal_diff = false;
         let mut related = 0usize;
         let all = q["all"] == true;
         let on_day = s(q, "onDay");
@@ -67,6 +72,7 @@ impl Book {
             (28..=31).rev().find(|n| valid_date(&format!("{month}-{n}"))).unwrap_or(0)
         };
         let mut spent_to_date = 0i64;
+        let (mut missing_month,mut missing_matched,mut missing_curve,mut missing_history)=(0usize,0usize,0usize,0usize);
         let mut daily = (q["daily"] == true).then(|| [Totals::default(); 31]);
         let offset = q["offset"].as_u64().unwrap_or(0).min(250000) as usize;
         let limit = q["limit"].as_u64().unwrap_or(50).min(100) as usize;
@@ -87,27 +93,29 @@ impl Book {
         account_list.sort_by_key(|(_, n, _)| n.order);
         for (_, _, a) in &account_list {
             if &a.start[..7] < month {
-                start += a.base
+                start += a.opening_booked().unwrap_or(0);missing_curve+=usize::from(a.opening_booked().is_none());
             } else if a.start.starts_with(month) {
-                delta[a.start[8..].parse::<usize>().unwrap_or(1) - 1] += a.base
+                delta[a.start[8..].parse::<usize>().unwrap_or(1) - 1] += a.opening_booked().unwrap_or(0);missing_curve+=usize::from(a.opening_booked().is_none());
             }
         }
         for (key, n, r) in self.rows() {
-            let v = r.value;
+            let v = r.income()+r.expense();
             let sign = r.net("");
             let m = &r.day[..7];
             if let Some(x) = balance.get_mut(r.a.as_str()) {
-                *x += r.net(&r.a)
+                *x += r.native_net(&r.a)
             }
             if !r.b.is_empty() {
                 if let Some(x) = balance.get_mut(r.b.as_str()) {
-                    *x += v
+                    *x += r.native_net(&r.b)
                 }
             }
+            if m<=month && r.missing_flow(){missing_curve+=1;}
             if m < month {
                 start += sign
             }
             if m == month {
+                if r.missing_flow(){missing_month+=1;}
                 let day = r.day[8..].parse::<usize>().unwrap_or(1) - 1;
                 delta[day] += sign;
                 if let Some(ref mut list) = daily { list[day].record(r, ""); }
@@ -120,23 +128,31 @@ impl Book {
                     inc += v
                 }
                 if (q["metric"] == "in" && sign > 0) || (q["metric"] != "in" && sign < 0) {
-                    *categories.entry(search::parent(&r.cat)).or_default() += v;
+                    *categories.entry(if r.kind=="move"{"~fxfee"}else{search::parent(&r.cat)}).or_default() += v;
                 }
             }
             let ago = current - num(m);
+            if (0..6).contains(&ago)&&r.missing_flow(){missing_history+=1;}
             if (0..6).contains(&ago) && sign != 0 {
                 history[5 - ago as usize][usize::from(sign > 0)] += v
             }
             if (!all && m != month)
                 || (!on_day.is_empty() && r.day != on_day)
                 || !r.involves(id)
-                || !ty.is_empty() && ty != r.kind
-                || !search::matches(cat, &r.cat)
+                || !ty.is_empty() && ty != r.kind && !(ty=="out"&&r.kind=="move"&&r.fee()>0)
+                || !(search::matches(cat,&r.cat)||r.kind=="move"&&r.fee()>0&&(cat=="~fxfee" || search::matches(cat,"其他·银行费用")))
             {
                 continue;
             }
-            let Some(inferred)=search.hit(self,r,id) else {continue};
+            let fee_query=r.fee()>0 && q["literal"]!=true && matches!(s(q,"q").trim().to_ascii_lowercase().as_str(),"手续费"|"转账手续费"|"transfer fee"|"transfer fees");
+            let hit = search.hit(self,r,id).or(if fee_query{Some(true)}else{None});
+            if alternate.as_ref().is_some_and(|literal| literal.hit(self,r,id).is_some() != hit.is_some()) {
+                literal_diff = true;
+                alternate = None;
+            }
+            let Some(inferred) = hit else {continue};
             related+=usize::from(inferred);
+            missing_matched+=usize::from(r.missing_flow()||!id.is_empty()&&r.booked().is_none());
             net += r.net(id);
             if sign < 0 {
                 expense += v
@@ -213,17 +229,30 @@ impl Book {
                 x["related"]=json!(inferred);
                 x["id"] = json!(id_);
                 x["net"] = json!(r.net(id));
+                if r.fx.is_some(){
+                    x["nativeNet"]=json!(r.native_net(id));
+                    x["displayCcy"]=json!(if r.kind=="move"&&!id.is_empty()&&id==r.b{r.dst()}else{r.src()});
+                    x["postedCny"]=json!(r.booked());x["feeCny"]=json!(r.fee_booked());
+                    if r.kind=="move"&&r.fee()>0&&(ty=="out"||!cat.is_empty()&&(cat=="~fxfee" || search::matches(cat,"其他·银行费用"))){x["feeOnly"]=json!(true);}
+                }
                 x
             })
             .collect();
         let mut breakdown: Vec<_> = categories.iter().map(|(k, v)| (*k, *v)).collect();
         breakdown.sort_by_key(|x| std::cmp::Reverse(x.1));
+        let base=q["valuationBase"].as_str().filter(|s|fx::known(s)).unwrap_or("CNY");
+        let quotes=&q["quotes"];let mut valued=0i128;let mut missing=Vec::new();
         let accounts: Vec<V> = account_list
             .into_iter()
             .map(|(key, _, a)| {
                 let mut x = json!(a);
                 x["id"] = json!(key);
-                x["balance"] = json!(balance[key]);
+                let native=balance[key];x["balance"]=json!(native);
+                let est=if native==0{Some(0)}else if a.ccy()==base{Some(native)}else{
+                    fx::lookup(quotes,a.ccy()).zip(fx::lookup(quotes,base)).and_then(|(src,dst)|fx::convert(native,a.ccy(),base,src,dst).ok())
+                };
+                if let Some(v)=est{valued+=v as i128}else{missing.push(key.to_string())}
+                x["valuation"]=json!(est);
                 x
             })
             .collect();
@@ -241,11 +270,15 @@ impl Book {
             end += d;
             end
         });
-        Ok(
-            json!({"hidden":self.hidden,"total":balance.values().sum::<i64>(),"accounts":accounts,
+        let over=valued.abs()>8_000_000_000_000_000i128;
+        let known=if over{None}else{Some(valued as i64)};
+        let total=if missing.is_empty(){known}else{None};
+        let mut result =
+            json!({"planCount":self.plans().count(),"hidden":self.hidden,"fxActive":self.version>=4,"hasFees":self.version>=4 && self.rows().any(|(_,_,r)|r.fee()>0),"total":total,"valuation":{"base":base,"known":known,"missing":missing,"overflow":over},"missingMonth":missing_month,"missingMatched":missing_matched,"missingCurve":missing_curve,"missingHistory":missing_history,"accounts":accounts,
    "elapsedDays":elapsed,"dailyAverage":average,"budget":budget,"exp":exp,"inc":inc,"surplus":inc-exp,"categories":breakdown,"history":history,
    "groups":groups,"daily":daily,"curve":curve,"opening":start,"rows":rows,"matches":matches,"net":net,"income":income,"expense":expense,
-   "rowCount":self.rows().count(),"related":related,"library":self.library(),"catalog":search::catalog(),"outCats":OUT,"inCats":IN}),
-        )
+   "rowCount":self.rows().count(),"related":related,"library":self.library(),"catalog":search::catalog(),"outCats":OUT,"inCats":IN});
+        if compare_literal { result["literalDiff"] = json!(literal_diff); }
+        Ok(result)
     }
 }

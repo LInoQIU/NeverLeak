@@ -107,6 +107,17 @@ final class Core {
         byte[] canonical = rpc(event, body);
         byte[] encrypted = Vault.seal(canonical);
         String op = event.optString("op");
+        // Preserve the last readable v2 ciphertext before the first v3 commit, including incoming merges.
+        // If snapshot creation fails the existing catch aborts the staged change; the old file stays untouched.
+        {
+          JSONObject versions=ask(obj("op","formatTransition"), EMPTY);
+          if(versions.getInt("live")<5 && versions.getInt("next")>=5 && Vault.exists(Vault.file(c)))
+            Vault.snapshot(c,"plans-before-v5",Vault.read(Vault.file(c)));
+          if(versions.optInt("live")<4 && versions.optInt("next")==4 && Vault.exists(Vault.file(c)))
+            Vault.snapshot(c,"fx-before-v4",Vault.read(Vault.file(c)));
+          if(versions.optInt("live")==2 && versions.optInt("next")==3 && Vault.exists(Vault.file(c)))
+            Vault.snapshot(c,"v2-before-networks",Vault.read(Vault.file(c)));
+        }
         if (op.startsWith("category") && Vault.snapshots(c,"library-").isEmpty())
           Vault.snapshot(c, "library", Vault.read(Vault.file(c)));
         if ("categoryMerge".equals(op))

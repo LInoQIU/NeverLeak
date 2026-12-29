@@ -1,4 +1,8 @@
 use super::*;
+mod plan_guards;
+mod beta53_contract;
+mod beta54_search_ui;
+mod plan_business;
 fn legacy() -> Book {
     Book::decode(r#"{"version":1,"hidden":false,"accounts":[{"id":"a","start":"2024-02-29","name":"微信 · 零钱","base":100000,"style":0},{"id":"b","start":"2024-03-01","name":"现金","base":1000,"style":2}],"rows":[{"id":"x","kind":"out","cat":"餐饮","a":"a","b":"","day":"2024-03-01","note":"饭","value":1250}],"budgets":{"2024-03":40000}}"#.as_bytes()).unwrap()
 }
@@ -632,3 +636,9 @@ mod funding;
 mod digital;
 
 mod library;
+mod card_networks;
+mod fx;
+
+mod data54;
+
+mod rc55_stress;

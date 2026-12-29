@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default remains the Build52 sea theme; apply this explicit choice before creating any views. -->
+    <style name="MorningMist53" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#F2F6FA</item>
+        <item name="android:colorBackground">#F2F6FA</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F2F6FA</item>
+        <item name="android:navigationBarColor">#F2F6FA</item>
+        <item name="android:colorAccent">#126BAB</item>
+        <item name="android:colorControlActivated">#126BAB</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

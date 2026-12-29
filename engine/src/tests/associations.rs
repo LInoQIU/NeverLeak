@@ -79,7 +79,7 @@ fn every_word_every_position() {
             for tags in [vec![*child,next],vec![next,*child],vec![*child,next,third],
                          vec![third,*child,next],vec![next,third,*child]] {
                 let cat = format!("{}·{}",group,tags.join("、"));
-                let row = Row { a:"b".into(),b:String::new(),kind:kind.into(),cat,value:1973,
+                let row = Row { plan:None,fx:None,a:"b".into(),b:String::new(),kind:kind.into(),cat,value:1973,
                     day:"2024-03-03".into(),note:String::new() };
                 assert!(search::valid(kind,&row.cat));
                 for word in [format!("{group}·{child}"),format!("{group}·{next}、{child}")] {

@@ -40,7 +40,10 @@ abstract class Session extends Ui {
   final HashMap<String, JSONObject> byId = new HashMap<>();
   FrameLayout root, app;
   ProgressBar progress;
-  private int generation;
+  // Incremented only on the UI thread. Workers can abandon superseded, read-only
+  // views before parsing/scanning the ledger; all writes still use the normal FIFO.
+  private volatile int generation;
+  final int viewGeneration() { return generation; }
   JSONObject displayedRequest;
   private Dialog shield;
   private CancellationSignal auth;
@@ -197,9 +200,9 @@ abstract class Session extends Ui {
       box.setBackgroundColor(BG);
       add(box, tile("finger", BLUE, 80), 80, 80);
       space(box, 22);
-      add(box, txt("NeverLeak已锁定", 21, TEXT, true), H, H);
+      add(box, txt(Lang.t("NeverLeak已锁定"), 21, TEXT, true), H, H);
       space(box, 22);
-      add(box, button("验证身份", true, () -> authenticate(this::unlock)), 220, H);
+      add(box, button(Lang.t("验证身份"), true, () -> authenticate(this::unlock)), 220, H);
       ScrollView shieldScroll = new ScrollView(this);
       shieldScroll.setBackgroundColor(BG);
       shieldScroll.setFillViewport(true);
@@ -232,9 +235,9 @@ abstract class Session extends Ui {
     if (credentialResult != null || !alive()) return;
     Intent i =
         getSystemService(KeyguardManager.class)
-            .createConfirmDeviceCredentialIntent("NeverLeak", "验证身份以访问本机账本");
+            .createConfirmDeviceCredentialIntent("NeverLeak", Lang.t("验证身份以访问本机账本"));
     if (i == null) {
-      note("请先在系统设置中启用锁屏密码");
+      note(Lang.t("请先在系统设置中启用锁屏密码"));
       return;
     }
     authenticating = true;
@@ -244,14 +247,14 @@ abstract class Session extends Ui {
     } catch (Exception e) {
       credentialResult = null;
       authenticating = false;
-      note("系统验证暂不可用");
+      note(Lang.t("系统验证暂不可用"));
     }
   }
 
   private void authenticate(Runnable yes) {
     if (authenticating || !alive()) return;
     if (!getSystemService(KeyguardManager.class).isDeviceSecure()) {
-      note("请先在系统设置中启用锁屏密码");
+      note(Lang.t("请先在系统设置中启用锁屏密码"));
       return;
     }
     if (Build.VERSION.SDK_INT < 28) {
@@ -265,10 +268,10 @@ abstract class Session extends Ui {
       authenticating = true;
       AlertDialog prompt =
           new AlertDialog.Builder(this)
-              .setTitle("请验证指纹")
-              .setMessage("请将手指放在指纹传感器上")
+              .setTitle(Lang.t("请验证指纹"))
+              .setMessage(Lang.t("请将手指放在指纹传感器上"))
               .setNegativeButton(
-                  "取消",
+                  Lang.t("取消"),
                   (x, i) -> {
                     token.cancel();
                     authenticating = false;
@@ -316,12 +319,12 @@ abstract class Session extends Ui {
     authenticating = true;
     try {
       BiometricPrompt.Builder b =
-          new BiometricPrompt.Builder(this).setTitle("NeverLeak").setSubtitle("验证身份以访问本机账本");
+          new BiometricPrompt.Builder(this).setTitle("NeverLeak").setSubtitle(Lang.t("验证身份以访问本机账本"));
       if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(0x000f | 0x8000);
       else if (Build.VERSION.SDK_INT == 29) b.setDeviceCredentialAllowed(true);
       else
         b.setNegativeButton(
-            "取消",
+            Lang.t("取消"),
             getMainExecutor(),
             (d, i) -> {
               token.cancel();
@@ -357,14 +360,14 @@ abstract class Session extends Ui {
     authenticate(
         () -> {
           if (!Vault.prefs(this).edit().putBoolean("lock", !now).commit()) {
-            note("未能保存安全设置");
+            note(Lang.t("未能保存安全设置"));
             return;
           }
           if (now) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
           else secure(getWindow());
           unlock();
           dismiss();
-          note(now ? "已关闭应用锁" : "已开启应用锁，切到后台后将锁定");
+          note(now ? Lang.t("已关闭应用锁") : Lang.t("已开启应用锁，切到后台后将锁定"));
         });
   }
 
@@ -382,18 +385,17 @@ abstract class Session extends Ui {
   }
 
   String error(Throwable e) {
-    if (e instanceof IllegalArgumentException
-        || e instanceof java.io.IOException
-            && e.getMessage() != null
-            && e.getMessage().matches(".*[一-龥].*")) return e.getMessage();
-    if (e instanceof java.security.GeneralSecurityException) return "解密或加密校验失败，请检查设备和文件";
-    if (e instanceof SecurityException) return "无法访问文件夹，请重新授权";
-    return "操作未完成，请检查文件、权限和可用空间";
+    if (e instanceof IllegalArgumentException || e instanceof java.io.IOException && e.getMessage()!=null
+        && (e.getMessage().matches(".*[一-龥].*") || e.getMessage().equals(Lang.t("加密后超过 60 KiB，请改用同步文件，账本未截断"))
+            || e.getMessage().equals(Lang.t("导出文件校验失败")))) return Lang.error(e.getMessage());
+    if (e instanceof java.security.GeneralSecurityException) return Lang.t("解密或加密校验失败，请检查设备和文件");
+    if (e instanceof SecurityException) return Lang.t("无法访问文件夹，请重新授权");
+    return Lang.t("操作未完成，请检查文件、权限和可用空间");
   }
 
   <T> void work(Callable<T> job, Consumer<T> success, Consumer<String> fail) {
     if (saving) {
-      note("正在处理上一项操作");
+      note(Lang.t("正在处理上一项操作"));
       return;
     }
     forgetUndo();
@@ -441,7 +443,7 @@ abstract class Session extends Ui {
         },
         v -> {
           profile = v;
-          if (!profile.readable) note("本机偏好读取失败，已暂停修改偏好");
+          if (!profile.readable) note(Lang.t("本机偏好读取失败，已暂停修改偏好"));
           loaded = true;
           refresh(false);
         },
@@ -452,6 +454,7 @@ abstract class Session extends Ui {
     return obj(
         "op",
         "view",
+        "valuationBase",FxRates.base(this),"quotes",FxRates.effective(this),
         "month",
         month.toString(),
         "onDay", page == 1 ? onDay : "",
@@ -463,6 +466,7 @@ abstract class Session extends Ui {
         "q",
         query,
         "literal", literal,
+        "compareLiteral", page == 1 && !literal && !query.trim().isEmpty(),
         "all",
         all,
         "kind",
@@ -485,7 +489,9 @@ abstract class Session extends Ui {
     WORK.execute(
         () -> {
           try {
+            if (ticket != generation) return;
             JSONObject response = ask(request, EMPTY);
+            if (ticket != generation) return;
             runOnUiThread(
                 () ->
                     onceVisible(
@@ -506,7 +512,7 @@ abstract class Session extends Ui {
                           if (after != null) after.run();
                         }));
           } catch (Exception e) {
-            runOnUiThread(() -> onceVisible(() -> note(error(e))));
+            runOnUiThread(() -> onceVisible(() -> { if (ticket == generation) note(error(e)); }));
           }
         });
   }

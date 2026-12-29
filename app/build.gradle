@@ -6,15 +6,14 @@ android {
         applicationId 'cn.xiaoyu.ledger'
         minSdk 26
         targetSdk 35
-        versionCode 49
-        versionName '2.0.0-alpha.3'
+        versionCode 57
+        versionName '2.0.0'
+        testInstrumentationRunner 'cn.xiaoyu.ledger.Build50Smoke'
     }
     buildTypes {
-        debug {
-            applicationIdSuffix '.alpha'
-        }
+        debug { applicationIdSuffix '.alpha' }
     }
     packaging { jniLibs { useLegacyPackaging = true } }
 }
-
 dependencies { implementation files('libs/core-3.5.3.jar') }
+

@@ -48,14 +48,13 @@ final class CashFlow {
   }
 
   private TextView[] amounts(LinearLayout box, int size, int height) {
-    return new TextView[]{line(box, "支出", TEXT, size, height),
-        line(box, "收入", MINT, size, height), line(box, "净收支", SKY, size, height)};
+    return new TextView[]{line(box, Lang.t("支出"), TEXT, size, height),
+        line(box, Lang.t("收入"), MINT, size, height), line(box, Lang.t("净收支"), SKY, size, height)};
   }
 
   private void display(TextView[] fields, JSONObject t) {
-    fields[0].setText(a.cash(t.optLong("expense")));
-    fields[1].setText(a.cash(t.optLong("income")));
-    fields[2].setText(a.signed(t.optLong("net")));
+    String mark=t.optInt("unpriced")>0&&!a.hidden?"≈ ":"";
+    fields[0].setText(mark+a.cash(t.optLong("expense")));fields[1].setText(mark+a.cash(t.optLong("income")));fields[2].setText(mark+a.signed(t.optLong("net")));
   }
 
   void cancel() {
@@ -66,7 +65,8 @@ final class CashFlow {
 
   void place() {
     cancel();
-    FrameLayout.LayoutParams bar = (FrameLayout.LayoutParams)a.batchBar.getLayoutParams();
+    FrameLayout.LayoutParams bar = (FrameLayout.LayoutParams)
+        (a.selecting ? a.batchBar : a.dock).getLayoutParams();
     int extra = 0;
     floating.setVisibility(a.selecting && !a.imeVisible ? View.VISIBLE : View.GONE);
     if (a.selecting) {
@@ -82,9 +82,9 @@ final class CashFlow {
       a.pad(floating, 15, py);
       batchValues = amounts(floating, a.low() ? 14 : 16, h);
       TextView net = (TextView)((LinearLayout)floating.getChildAt(2)).getChildAt(0);
-      net.setText("净收支  ›");
+      net.setText(Lang.t("净收支  ›"));
       net.setTextColor(SKY);
-      net.setContentDescription("净收支，点按查看已选流水日统计");
+      net.setContentDescription(Lang.t("净收支，点按查看已选流水日统计"));
     }
     a.scroll.setClipToPadding(a.selecting);
     a.scroll.setPadding(0, 0, 0, a.imeVisible ? 0 : bar.bottomMargin + bar.height + a.dp(6) + extra);
@@ -118,7 +118,7 @@ final class CashFlow {
           a.runOnUiThread(() -> {
             if (a.alive() && a.selecting && token == revision.get()) {
               for (TextView v : batchValues) v.setText("—");
-              a.note("汇总失败，请重新选择流水");
+              a.note(Lang.t("汇总失败，请重新选择流水"));
             }
           });
         }
@@ -129,7 +129,7 @@ final class CashFlow {
 
   void showSelection() {
     if (!a.selecting || a.saving || a.selectedCount() == 0) return;
-    if (a.hidden) { a.note("金额已隐藏"); return; }
+    if (a.hidden) { a.note(Lang.t("金额已隐藏")); return; }
     int token = revision.get();
     JSONObject event = a.batchRequest("batchTotals");
     put(event, "byDay", true);
@@ -141,16 +141,17 @@ final class CashFlow {
 
   private void showDays(JSONObject totals, JSONArray days) {
     LinearLayout header = a.col();
-    display(amounts(header, 18, 32), totals);
+    display(amounts(header, 18, 32), totals);FxUi.historyNote(a,header,totals.optInt("unpriced"));
+    if(totals.optLong("fees")>0)a.full(header,a.txt(FxUi.tr("其中手续费支出 · CNY ","Includes fees · CNY ")+a.cash(totals.optLong("fees")),13,SUB,false));
     if (totals.optInt("moves") > 0) {
-      line(header, "转账 " + totals.optInt("moves") + " 笔", PURPLE, 17, 32)
+      line(header, Lang.t("转账 ") + Lang.entries(totals.optInt("moves")), PURPLE, 17, 32)
           .setText(a.cash(totals.optLong("transfer")));
       if (!a.filter.isEmpty())
-        line(header, "账户净变动", SKY, 17, 32).setText(a.signed(totals.optLong("change")));
-      a.hint(header, "转账不计入收入和支出。");
+        line(header, Lang.t("账户净变动"), SKY, 17, 32).setText(a.signed(totals.optLong("change")));
+      a.hint(header,FxUi.tr("转账本金不计收支，手续费单列支出。","Transfer principal is excluded; fees count as expenses."));
     }
     a.space(header, 14);
-    a.full(header, a.txt("按日汇总 · " + days.length() + " 天", 15, SKY, true));
+    a.full(header, a.txt(Lang.t("按日汇总 · ") + Lang.days(days.length()), 15, SKY, true));
     a.space(header, 8);
     ListView list = new ListView(a);
     list.setDivider(null);
@@ -167,17 +168,17 @@ final class CashFlow {
         LinearLayout item = a.col();
         a.divider(item);
         a.space(item, 9);
-        a.full(item, a.txt(pair.optString(0) + "  ·  " + t.optInt("count") + " 笔", 14, TEXT, true));
+        a.full(item, a.txt(pair.optString(0) + "  ·  " + Lang.entries(t.optInt("count")), 14, TEXT, true));
         a.space(item, 4);
         display(amounts(item, 15, 24), t);
         if (t.optInt("moves") > 0)
-          line(item, "转账 " + t.optInt("moves") + " 笔", PURPLE, 15, 24)
+          line(item, Lang.t("转账 ") + Lang.entries(t.optInt("moves")), PURPLE, 15, 24)
               .setText(a.cash(t.optLong("transfer")));
         a.space(item, 9);
         return item;
       }
     });
-    a.showPanel("已选 " + totals.optInt("count") + " 笔", list, null, "完成", a::dismiss, false);
+    a.showPanel(Lang.t("已选 ") + Lang.entries(totals.optInt("count")), list, null, Lang.t("完成"), a::dismiss, false);
   }
 
   // Only one pair of values per date, never a page-local subtotal.
@@ -186,11 +187,11 @@ final class CashFlow {
     JSONObject t = groups == null ? null : groups.optJSONObject(date);
     LinearLayout heading = a.row();
     a.grow(heading, a.one(caption, 13, SUB, true), 23);
-    if (t != null) a.add(heading, a.txt(t.optInt("count") + " 笔", 12, SUB, false), H, 23);
+    if (t != null) a.add(heading, a.txt(Lang.entries(t.optInt("count")), 12, SUB, false), H, 23);
     a.full(host, heading);
     if (t == null || a.hidden) return;
-    String out = "支 " + a.cash(t.optLong("expense"));
-    String in = "收 " + a.cash(t.optLong("income"));
+    String out = (t.optInt("unpriced")>0?"≈ ":"")+Lang.t("支 ") + a.cash(t.optLong("expense"));
+    String in = Lang.t("收 ") + a.cash(t.optLong("income"));
     boolean stack = out.length() + in.length() > 31 || a.getResources().getConfiguration().fontScale > 1.25f;
     LinearLayout line = stack ? a.col() : a.row();
     TextView expense = a.number(out, 13, TEXT);
@@ -213,9 +214,9 @@ final class CashFlow {
     if (month.isAfter(YearMonth.from(today))) {
       LinearLayout future = a.card();
       a.pad(future, 16, 14);
-      a.full(future, a.txt("日统计", 17, TEXT, true));
+      a.full(future, a.txt(Lang.t("日统计"), 17, TEXT, true));
       a.space(future, 8);
-      a.full(future, a.txt("所选月份尚未开始", 14, SUB, false));
+      a.full(future, a.txt(Lang.t("所选月份尚未开始"), 14, SUB, false));
       a.full(host, future);
       return;
     }
@@ -226,10 +227,10 @@ final class CashFlow {
     if (daily == null) return;
     LinearLayout card = a.card(), title = a.row();
     a.pad(card, 14, 12);
-    a.grow(title, a.txt("日统计", 17, TEXT, true), 40);
+    a.grow(title, a.txt(Lang.t("日统计"), 17, TEXT, true), 40);
     TextView date = a.number("", 14, SKY);
     date.setGravity(CENTER);
-    TextView balance = line(card, "日末余额", TEXT, 20, 34);
+    TextView balance = line(card, Lang.t("日末余额"), TEXT, 20, 34);
     TextView[] figures = new TextView[3];
     TextView details = a.chip("", true, () -> {
       if (a.saving || a.page != 2 || !a.month.equals(month)) return;
@@ -241,12 +242,12 @@ final class CashFlow {
     ImageView[] arrows = new ImageView[2];
     java.util.function.IntConsumer select = i -> {
       focus = month.atDay(i + 1);
-      date.setText((i + 1) + " 日 · 周" + "一二三四五六日".charAt(focus.getDayOfWeek().getValue() - 1));
-      balance.setText("¥ " + a.cash(vals[i]));
+      date.setText((Lang.en ? Lang.shortMonth(month)+" "+(i+1) : (i+1)+" 日")+" · "+Lang.week(focus));
+      balance.setText(Lang.cny() + a.cash(vals[i]));
       JSONObject t = daily.optJSONObject(i);
       display(figures, t);
       int moves = t.optInt("moves");
-      details.setText("查看当日流水 · " + t.optInt("count") + " 笔" + (moves == 0 ? "" : "（含 " + moves + " 笔转账）"));
+      details.setText(Lang.t("查看当日流水 · ") + Lang.entries(t.optInt("count")) + (moves == 0 ? "" : Lang.either("（含 "," (including ") + Lang.transfers(moves) + Lang.either("）",")")));
       for (int j = 0; j < 2; j++) {
         boolean enabled = j == 0 ? i > 0 : i + 1 < days;
         arrows[j].setEnabled(enabled);
@@ -260,8 +261,8 @@ final class CashFlow {
       select.accept(i);
       trend.invalidate();
     };
-    arrows[0] = a.control("left", "前一天", () -> jump.accept(trend.at - 1));
-    arrows[1] = a.control("right", "后一天", () -> jump.accept(trend.at + 1));
+    arrows[0] = a.control("left", Lang.t("前一天"), () -> jump.accept(trend.at - 1));
+    arrows[1] = a.control("right", Lang.t("后一天"), () -> jump.accept(trend.at + 1));
     a.add(title, arrows[0], 40, 40);
     a.add(title, date, a.slim() ? 75 : 89, 40);
     a.add(title, arrows[1], 40, 40);
@@ -270,9 +271,9 @@ final class CashFlow {
     a.space(card, 6);
     a.divider(card);
     a.space(card, 6);
-    figures[0] = line(card, "支出", TEXT, 16, 28);
-    figures[1] = line(card, "收入", MINT, 16, 28);
-    figures[2] = line(card, "净收支", SKY, 16, 28);
+    figures[0] = line(card, Lang.t("支出"), TEXT, 16, 28);
+    figures[1] = line(card, Lang.t("收入"), MINT, 16, 28);
+    figures[2] = line(card, Lang.t("净收支"), SKY, 16, 28);
     a.space(card, 9);
     details.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,TypedValue.COMPLEX_UNIT_SP);
     a.add(card, details, W, 43);
