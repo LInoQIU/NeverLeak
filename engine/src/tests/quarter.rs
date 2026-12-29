@@ -154,3 +154,20 @@ fn daily_edges_and_scope() {
     assert_eq!(v["daily"][0]["net"],-1250);
     assert_eq!(v["curve"][0],99750);
 }
+
+#[test]
+fn daily_average_counts_elapsed_calendar_days_and_rounds_cents() {
+    let b = legacy();
+    let stats = |month: &str, today: &str| {
+        b.view(&json!({"month":month,"today":today,"daily":true})).unwrap()
+    };
+    let march = stats("2024-03", "2024-03-03");
+    assert_eq!(march["elapsedDays"], 3);
+    assert_eq!(march["dailyAverage"], 417);
+    assert_eq!(stats("2024-03", "2024-03-04")["dailyAverage"], 313);
+    assert_eq!(stats("2024-03", "2024-04-01")["dailyAverage"], 40);
+    let feb = stats("2024-02", "2024-03-03");
+    assert_eq!(feb["elapsedDays"], 29);
+    assert_eq!(feb["dailyAverage"], 0);
+    assert!(stats("2024-03", "2024-02-29")["dailyAverage"].is_null());
+}

@@ -37,6 +37,14 @@ final class PanePlan {
     inset = Math.round((narrow < 325 ? 10 : narrow < 420 ? 13 : 20) * density);
   }
 
+  // A rail keeps the same panel margins unless doing so would squeeze a touch target.
+  int dockWidth(int cap, int minimum) {
+    return Math.max(1, Math.min(master, Math.min(cap, Math.max(minimum, master - 2 * inset))));
+  }
+  // Edge-to-edge takes the greater of our tiny visual margin and the OS exclusion.
+  // With legacy decor fitting, the OS already removed the navigation bar (safe = 0).
+  static int dockBottom(int safe, int edgeFloor) { return Math.max(safe, edgeFloor); }
+
   boolean dual() { return detail > 0; }
   int sheetWidth(int width, float density) {
     int span = separated ? (detail > master ? detail : master) : width;

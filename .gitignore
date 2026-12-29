@@ -3,6 +3,7 @@
 build/
 local.properties
 engine/target/
+dist/
 *.apk
 *.jks
 *.keystore

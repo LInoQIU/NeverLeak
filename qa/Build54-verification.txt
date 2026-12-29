@@ -1,0 +1,39 @@
+Android suites on the same final app and test APK:
+upgrade54: PASS (-1)
+icons: PASS (-1)
+ui54: PASS (-1)
+uiCompact54: PASS (-1)
+uiWide54: PASS (-1)
+data54: PASS (-1)
+access54: PASS (-1)
+perf54Seed: PASS (-1)
+perf54Measure: PASS (-1)
+csv53: PASS (-1)
+stats53: PASS (-1)
+theme53: PASS (-1)
+home53: PASS (-1)
+homeWide53: PASS (-1)
+list53: PASS (-1)
+listWide53: PASS (-1)
+fx51: PASS (-1)
+networks: PASS (-1)
+plans52: PASS (-1)
+plans52Compact: PASS (-1)
+plans52Wide: PASS (-1)
+
+Rust: 126 passed, 0 failed; separately invoked opt-in benchmark passed. JVM: Fx51Test, CalculatorTest, CardNetworksTest, Build50Test, PaneTest, FrameTest, ReleaseTest, Theme53PaletteCases, Home53RulesTest, EntryUi54Test
+
+APK 3068096 4d7b8bd94cac897f1fdb9b8fb0aa8da4a4d92d3ee1c4209ee415782c50625bbf R3 bytes 3069088 delta -992 androidTest cd018d59ccb6cd78adf8300d0854d1b771d175137a815f9aa5c99d9828c2a926
+Same preview ID/signature/permission set. min26/target35, code54, beta.2. Cert e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b
+Unchanged r3 wallet() + account form/details, 177 res files, 14 protected Java files (icons/colors/themes/list/home/receipt).
+arm64-v8a 1130496 43962998c4c763d15f921a47cfdcbf8d44f78b4cb32ee09aa61a3cf5e41e7b00 fresh release -> jniLibs -> APK identical, new vs R3, ELF PT_LOAD [16384, 16384, 16384, 16384]
+armeabi-v7a 785536 f4da21f7d81a4cbb405bf68f56b09b66c8db26e32d8a2b52797e9c74807bcff8 fresh release -> jniLibs -> APK identical, new vs R3, ELF PT_LOAD [16384, 16384, 16384, 16384]
+x86 1410056 0c89e66240fb26b4c8500bc681084db817842f4ca23459ea05681458df8b34ff fresh release -> jniLibs -> APK identical, new vs R3, ELF PT_LOAD [16384, 16384, 16384, 16384]
+x86_64 1334392 00977d67165ba466553734c912c34c57fa37d79c16ed1f6193a98c3dced9579c fresh release -> jniLibs -> APK identical, new vs R3, ELF PT_LOAD [16384, 16384, 16384, 16384]
+No old dashboard/card controls or synthetic data assets in production APK.
+
+ui54-search 12000 rows, q="note": baseline=15002us, toggle=26101us median
+ui54-search 12000 rows, q="missingxyz": baseline=18865us, toggle=32597us median
+ui54-search 12000 rows, q="Breakfast": baseline=18712us, toggle=17969us median
+ui54-search 12000 rows, q="wallet qa": baseline=15519us, toggle=15790us median
+ui54-search 12000 rows, q="": baseline=3538us, toggle=3910us median

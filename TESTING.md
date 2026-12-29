@@ -1,3 +1,31 @@
+# 当前预览版：Alpha 6 / Build 52
+
+**Build 54 当前验收**：[设备/宿主结果](qa/Build54.md)，[Build 44 兼容专项](qa/Build54-data.md)，[未完成的实体设备步骤](qa/Build54-PHYSICAL.md)。以下旧版条目不是本版运行收据。
+
+
+**Build 53 当前结果和专用 AVD 约束：[qa/Build53-r3.md](qa/Build53-r3.md)。** 下文保留早期的测试清单。
+
+
+账户页新增分期、订阅与计划记账，只在本地生成流水。未使用计划的旧账本不升级，首次保存计划或确认接收 v5 时先备份。
+
+[本版使用指南](docs/BUILD52-USER-GUIDE.md) · [账本和日期契约](docs/BUILD52-PLAN-RFC.md) · [构建与验收](qa/Build52.md)
+
+---
+
+以下保留之前版本的说明与开发沿革。
+
+# 当前预览版：Alpha 5 / Build 51 r5
+
+r5 仅调整资产显示币种确认框，见 [r5 文案核验](qa/Build51-r5.md)。以下为 r4 实屏记录。
+
+最终实屏尺寸、截图、只读验证、Sol 审核与测试边界见 [Build 51 r4](qa/Build51-r4.md)。
+
+本轮核验范围、文案对照、细线几何测试和未运行的设备检查见 [r3 记录](qa/Build51-r3.md)。
+
+新增用户入口、主机回调实测与未执行的 Android 真机验证见 [r2 记录](qa/Build51-r2.md)。
+
+本轮构建、逻辑验证、跨版结果与尚未进行的真机测试见 [Build 51 验收记录](qa/Build51.md)；上一轮见 [Build 50](qa/Build50.md) / [r3](qa/Build50-r3.md)。以下为历史记录。
+
 # NeverLeak 1.1.1（44）界面复核
 
 2026-12-22。基线为内部构建 43。本次修改 MainActivity.java、Ui.java、app/build.gradle、AndroidManifest.xml 和交接资料。未改动 Rust 核心与数据格式。

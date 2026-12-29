@@ -1,4 +1,8 @@
 use super::*;
+mod plan_guards;
+mod beta53_contract;
+mod beta54_search_ui;
+mod plan_business;
 fn legacy() -> Book {
     Book::decode(r#"{"version":1,"hidden":false,"accounts":[{"id":"a","start":"2024-02-29","name":"微信 · 零钱","base":100000,"style":0},{"id":"b","start":"2024-03-01","name":"现金","base":1000,"style":2}],"rows":[{"id":"x","kind":"out","cat":"餐饮","a":"a","b":"","day":"2024-03-01","note":"饭","value":1250}],"budgets":{"2024-03":40000}}"#.as_bytes()).unwrap()
 }
@@ -523,6 +527,23 @@ fn search_account_style_and_raw_mode() {
 }
 
 #[test]
+fn passbook_account_type_search_and_sync_preview() {
+    let original = legacy();
+    let mut updated = original.clone();
+    updated.edit(&json!({
+        "op": "account", "id": "a", "name": "主账户", "amount": "1000", "style": 3,
+        "today": "2024-03-01", "day": "2024-02-29"
+    })).unwrap();
+
+    let restored = Book::decode(&bytes(&updated).unwrap()).unwrap();
+    assert_eq!(restored.lookup("a").unwrap().style, 3);
+    assert_eq!(find_rows(&restored, "存折")["related"], 1);
+    assert_eq!(find_rows(&restored, "银行卡")["matches"], 0);
+    let report = preview(&original, &restored);
+    assert!(report["changes"][0].as_str().unwrap().contains("主账户 · 存折"));
+}
+
+#[test]
 fn major_purchases_filters_and_round_trip() {
     let mut b = legacy();
     for (id, cat) in [("h","居家·买房"), ("c","交通·买车"), ("p","居家·购房首付")] {
@@ -613,3 +634,11 @@ mod associations;
 mod funding;
 
 mod digital;
+
+mod library;
+mod card_networks;
+mod fx;
+
+mod data54;
+
+mod rc55_stress;

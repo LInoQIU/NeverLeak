@@ -12,7 +12,7 @@ cat > "$tmp/AndroidManifest.xml" <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.xiaoyu.ledger.qa">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <application android:label="NeverLeak Entry QA"/>
-  <instrumentation android:name="cn.xiaoyu.ledger.EntrySmoke" android:targetPackage="cn.xiaoyu.ledger.preview34"/>
+  <instrumentation android:name="cn.xiaoyu.ledger.EntrySmoke" android:targetPackage="cn.xiaoyu.ledger.alpha"/>
 </manifest>
 XML
 "$b/aapt2" link -I "$j" --manifest "$tmp/AndroidManifest.xml" -o "$tmp/qa.apk"

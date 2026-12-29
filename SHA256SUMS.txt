@@ -1,1 +1,1 @@
-63078a47970e02c836905566fa7d40aab12fa38d0e53a997e2cfbfc0cbdb69ed  NeverLeak-1.1.1-Build44-Release.apk
+4d7b8bd94cac897f1fdb9b8fb0aa8da4a4d92d3ee1c4209ee415782c50625bbf  NeverLeak-2.0.0-beta.2-Build54.apk

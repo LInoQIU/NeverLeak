@@ -1,5 +1,13 @@
 # NeverLeak 界面参考
 
+## Alpha 5 · Build 51 r4
+
+Pixel 9 Pro XL 模拟器（API 36）最终 APK 的系统截图局部：[空金额](images/b51-r4-amount.png) · [数字](images/b51-r4-typed.png) · [表达式](images/b51-r4-expression.png) · [再记/完成](images/b51-r4-buttons.png) · [资产显示币种弹窗](images/b51-r4-currency.png)。详见 [实屏验收](../qa/Build51-r4.md)。不同于物理手机实测。
+
+## 2.0 Alpha 4（50）
+
+[全球账户图标](images/b50-icon-search.png) · [英文账户](images/b50-accounts-en.png) · [语言设置](images/b50-settings.png) · [中文记账](images/b50-entry-zh.png) · [英文记账](images/b50-entry-en.png) · [窄屏](images/b50-narrow.png) · [双栏](images/b50-wide.png) · [同步预览](images/b50-sync-en.png)。全部使用合成测试数据。
+
 ## 1.1.1（44）
 
 Android 9 模拟器，合成数据。中间帧使用指定进度绘制。

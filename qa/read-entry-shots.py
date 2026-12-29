@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 
 names = {"entry", "chosen", "meal", "house", "period", "history", "search"}
+if "--library" in sys.argv:
+    names = {"category-edit", "category-library", "category-entry", "category-merge"}
 if "--wide" in sys.argv:
     names = {"controls","narrow","phone","home","ledger","threshold","landscape","hinge","tablet","stats"}
 shots = {name: bytearray() for name in names}

@@ -30,7 +30,7 @@ final class QrSync {
 
   void send(byte[] sealed) {
     if (!Vault.portable(sealed)) {
-      a.note("同步码生成失败");
+      a.note(Lang.t("同步码生成失败"));
       return;
     }
     stop();
@@ -146,11 +146,11 @@ final class QrSync {
       a.add(box, status, W, 38);
       if (codes.length > 1) {
         LinearLayout r = a.row();
-        a.grow(r, a.button("上一张", false, () -> manual(-1)), 44);
+        a.grow(r, a.button(Lang.t("上一张"), false, () -> manual(-1)), 44);
         a.space(r, 6);
         play =
             a.button(
-                playing ? "暂停" : "播放",
+                playing ? Lang.t("暂停") : Lang.t("播放"),
                 false,
                 () -> {
                   playing = !playing;
@@ -158,16 +158,16 @@ final class QrSync {
                 });
         a.grow(r, play, 44);
         a.space(r, 6);
-        a.grow(r, a.button("下一张", false, () -> manual(1)), 44);
+        a.grow(r, a.button(Lang.t("下一张"), false, () -> manual(1)), 44);
         a.full(box, r);
       }
       a.hint(
           box,
           codes.length == 1
-              ? "另一台手机打开「跨设备同步 → 扫描同步码」。扫码后输入刚设置的密码。"
-              : "用另一台手机持续扫描，直到全部收齐。漏扫的码会再次显示，也可手动翻页。");
+              ? Lang.t("另一台手机打开「跨设备同步 → 扫描同步码」。扫码后输入刚设置的密码。")
+              : Lang.t("用另一台手机持续扫描，直到全部收齐。漏扫的码会再次显示，也可手动翻页。"));
       a.space(box, 8);
-      open("加密同步码");
+      open(Lang.t("加密同步码"));
     }
 
     void manual(int by) {
@@ -178,7 +178,7 @@ final class QrSync {
     void render(int next) {
       if (!live()) return;
       ui.removeCallbacksAndMessages(null);
-      if (play != null) play.setText(playing ? "暂停" : "播放");
+      if (play != null) play.setText(playing ? Lang.t("暂停") : Lang.t("播放"));
       int task = ++epoch;
       Core.WORK.execute(
           () -> {
@@ -197,13 +197,13 @@ final class QrSync {
                     index = next;
                     image.pixels = pixels;
                     image.invalidate();
-                    status.setText("已加密   ·   " + (index + 1) + " / " + codes.length);
+                    status.setText(Lang.t("已加密   ·   ") + (index + 1) + " / " + codes.length);
                     if (playing) ui.postDelayed(() -> render((index + 1) % codes.length), 950);
                   });
             } catch (Exception e) {
               ui.post(
                   () -> {
-                    if (live()) status.setText("生成失败，请改用同步文件");
+                    if (live()) status.setText(Lang.t("生成失败，请改用同步文件"));
                   });
             }
           });
@@ -231,7 +231,7 @@ final class QrSync {
 
     CodeView() {
       super(a);
-      setContentDescription("加密账本二维码");
+      setContentDescription(Lang.t("加密账本二维码"));
     }
 
     @Override
@@ -270,21 +270,21 @@ final class QrSync {
       square.setBackgroundColor(Color.BLACK);
       square.addView(view, new FrameLayout.LayoutParams(W, W));
       a.add(box, square, size(), size());
-      status.setText("将二维码完整放入画面");
+      status.setText(Lang.t("将二维码完整放入画面"));
       a.add(box, status, W, 48);
-      a.hint(box, "只在本机识别，不保存画面。多张码可乱序扫描，重复的会自动跳过。");
+      a.hint(box, Lang.t("扫码只在本机进行，不会保存相机画面。多张二维码可以按任意顺序扫描，扫过的会自动跳过。"));
       a.space(box, 10);
       a.full(
           box,
           a.button(
-              "重新开始",
+              Lang.t("重新开始"),
               false,
               () -> {
                 collector = new QrFrames.Collector();
-                status.setText("将二维码完整放入画面");
+                status.setText(Lang.t("将二维码完整放入画面"));
                 restart();
               }));
-      open("扫描同步码");
+      open(Lang.t("扫描同步码"));
     }
 
     void accept(String data) {
@@ -293,12 +293,12 @@ final class QrSync {
         int previous = collector.seen;
         byte[] bytes = collector.accept(data);
         if (bytes != null) {
-          if (!Vault.portable(bytes)) throw new IllegalArgumentException("不支持的同步码格式");
+          if (!Vault.portable(bytes)) throw new IllegalArgumentException(Lang.t("不支持的同步码格式"));
           a.tap();
           stop();
           a.tools.password(Tools.QR_RECEIVE, null, bytes);
         } else if (collector.seen != previous)
-          status.setText("已收到 " + collector.seen + " / " + collector.count() + " 张 · 请继续扫描");
+          status.setText(Lang.t("已收到 ") + collector.seen + " / " + collector.count() + Lang.t(" 张 · 请继续扫描"));
       } catch (IllegalArgumentException e) {
         status.setText(e.getMessage());
       }
@@ -365,7 +365,7 @@ final class QrSync {
       release();
       ui.post(
           () -> {
-            if (live() && generation == token) status.setText("相机不可用，请检查权限或改用同步文件");
+            if (live() && generation == token) status.setText(Lang.t("相机不可用，请检查权限或改用同步文件"));
           });
     }
 

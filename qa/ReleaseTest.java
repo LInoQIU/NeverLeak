@@ -44,6 +44,22 @@ public class ReleaseTest {
       try { ReleaseCheck.newer(v,"1.0.0"); throw new AssertionError(v); }
       catch(IllegalArgumentException ok) { count++; }
     }
+    for (String preview : new String[]{"2.0.0-alpha.5", "2.0.0-beta.2", "2.0.0-rc.1"}) {
+      check(ReleaseCheck.comparePublishedToInstalled("v2.0.0", preview) > 0);
+      check(ReleaseCheck.comparePublishedToInstalled("v2.0.1", preview) > 0);
+      check(ReleaseCheck.comparePublishedToInstalled("v1.1.1", preview) < 0);
+    }
+    check(ReleaseCheck.comparePublishedToInstalled("v2.0.0", "2.0.0") == 0);
+    check(ReleaseCheck.comparePublishedToInstalled("v2.0.0", "2.0.1") < 0);
+    check(ReleaseCheck.comparePublishedToInstalled("v2.10.0", "2.9.0-rc.1") > 0);
+    for (String tag : new String[]{"v2.0.0-rc.1", "v2.0.0-beta.2", "v2.0.0/foo"}) {
+      try { ReleaseCheck.comparePublishedToInstalled(tag, "2.0.0-rc.1"); throw new AssertionError(tag); }
+      catch (IllegalArgumentException ok) { count++; }
+    }
+    for (String bad : new String[]{"2.0.0-preview.1", "2.0.0-rc", "2.0.0-rc.01", "2.0.0-rc.1/next"}) {
+      try { ReleaseCheck.comparePublishedToInstalled("v2.0.0", bad); throw new AssertionError(bad); }
+      catch (IllegalArgumentException ok) { count++; }
+    }
     check(!ReleaseCheck.due(false,0,100));
     check(ReleaseCheck.due(true,0,100));
     check(!ReleaseCheck.due(true,100,86400099));

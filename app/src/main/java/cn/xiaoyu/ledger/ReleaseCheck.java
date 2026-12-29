@@ -10,16 +10,24 @@ final class ReleaseCheck {
   static final String RELEASES = "https://github.com/" + REPO + "/releases";
   static final String API = "https://api.github.com/repos/" + REPO + "/releases/latest";
   private static final String PART = "(0|[1-9][0-9]{0,8})";
-  private static final Pattern TAG = Pattern.compile("[vV]?" + PART + "\\." + PART + "\\." + PART);
+  private static final String VERSION = "[vV]?" + PART + "\\." + PART + "\\." + PART;
+  private static final Pattern TAG = Pattern.compile(VERSION);
+  // GitHub tags remain stable-only. Only the locally installed build can be a preview.
+  private static final Pattern INSTALLED = Pattern.compile(VERSION
+      + "(?:-(?:alpha|beta|rc)\\.([1-9][0-9]{0,8}))?");
 
-  static boolean newer(String tag, String installed) {
-    Matcher remote = TAG.matcher(tag), local = TAG.matcher(installed);
+  static int comparePublishedToInstalled(String tag, String installed) {
+    Matcher remote = TAG.matcher(tag), local = INSTALLED.matcher(installed);
     if (!remote.matches() || !local.matches()) throw new IllegalArgumentException();
     for (int i = 1; i <= 3; i++) {
-      int r = Integer.parseInt(remote.group(i)), l = Integer.parseInt(local.group(i));
-      if (r != l) return r > l;
+      int order = Integer.compare(Integer.parseInt(remote.group(i)), Integer.parseInt(local.group(i)));
+      if (order != 0) return order;
     }
-    return false;
+    return local.group(4) == null ? 0 : 1;
+  }
+
+  static boolean newer(String tag, String installed) {
+    return comparePublishedToInstalled(tag, installed) > 0;
   }
 
   static boolean due(boolean enabled, long last, long now) {

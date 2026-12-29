@@ -1,0 +1,460 @@
+餐饮	Dining
+早餐	Breakfast
+日常用餐	Everyday meals
+午餐	Lunch
+晚餐	Dinner
+夜宵	Late-night meal
+外卖	Takeout
+堂食	Dining out
+食堂	Canteen
+聚餐	Group meals
+宴席	Banquets
+饮品	Drinks
+咖啡与茶饮	Coffee & tea
+咖啡	Coffee
+奶茶	Milk tea
+茶叶	Tea leaves
+饮用水	Drinking water
+酒水	Alcohol
+零食	Snacks
+小吃与烘焙	Snacks & baking
+甜品	Desserts
+面包糕点	Bread & pastries
+小吃	Street food
+火锅烧烤	Hot pot & barbecue
+生鲜	Fresh groceries
+在家做饭	Home cooking
+蔬菜	Vegetables
+水果	Fruit
+肉蛋	Meat & eggs
+水产	Seafood
+粮油	Grains & oil
+乳制品	Dairy
+调味品	Condiments
+速食	Instant meals
+交通	Transport
+公交	Bus
+日常出行	Daily travel
+地铁	Metro
+打车	Taxi
+骑行	Bike rides
+长途	Intercity travel
+通勤班车	Commuter shuttle
+代驾	Designated driver
+轮渡	Ferry
+交通卡	Transit card
+加油	Fuel
+用车与养护	Car costs & care
+充电	EV charging
+停车	Parking
+路桥	Road tolls
+养车	Car upkeep
+洗车	Car wash
+汽车保养	Car maintenance
+汽车维修	Car repairs
+车险	Auto insurance
+年检	Vehicle inspection
+车载用品	Car accessories
+充电桩	Charging station
+买车	Car purchase
+买车与贷款	Vehicles & loans
+二手车	Used car
+购车首付	Car down payment
+车贷	Car loan
+购置税	Vehicle purchase tax
+上牌过户	Registration & transfer
+驾照	Driver's license
+买电动车	E-bike purchase
+两轮出行	Two-wheel travel
+买自行车	Bicycle purchase
+买摩托车	Motorcycle purchase
+两轮维修	Two-wheel repairs
+购物	Shopping
+日用	Household supplies
+日常采购	Daily shopping
+商超	Supermarket
+服饰	Clothing
+鞋包	Shoes & bags
+美妆	Cosmetics
+饰品	Accessories
+快递	Courier
+护肤	Skincare
+个人护理	Personal care
+眼镜	Eyewear
+洗衣修补	Laundry & alterations
+数码	Electronics
+数码与办公	Electronics & office
+手机	Mobile phone
+电脑	Computer
+平板	Tablet
+摄影器材	Camera equipment
+影音设备	Audio & video equipment
+数码配件	Tech accessories
+智能穿戴	Wearables
+电子维修	Electronics repairs
+母婴	Baby & maternity
+母婴与家庭	Baby & family
+奶粉	Formula
+尿裤	Diapers
+童装童鞋	Kids' clothing & shoes
+玩具	Toys
+婴儿用品	Baby supplies
+厨具	Kitchenware
+运动装备	Sports equipment
+户外装备	Outdoor gear
+居家	Home
+房租	Rent
+租住与账单	Housing & bills
+水电	Utilities
+物业	Property management
+通讯	Telecom
+租房押金	Rental deposit
+租房中介	Rental agent fees
+水费	Water
+电费	Electricity
+燃气费	Gas
+供暖费	Heating
+宽带	Broadband
+手机话费	Phone bill
+买房	Home purchase
+买房与贷款	Homes & mortgages
+二手房	Resale home
+购房首付	Home down payment
+购房定金	Home reservation deposit
+房贷	Mortgage
+房产税费	Property taxes & fees
+房产中介	Property agent fees
+维修基金	Maintenance fund
+车位购置	Parking space purchase
+家具	Furniture
+装修与维护	Renovation & upkeep
+家电	Appliances
+家政	Household services
+装修	Renovation
+装修设计	Interior design
+建材	Building materials
+软装	Decor
+家纺	Home textiles
+家庭维修	Home repairs
+搬家	Moving
+保洁	Cleaning
+保姆	Nanny
+花草园艺	Gardening
+养老照护	Elder care
+照护与宠物	Care & pets
+育儿照护	Childcare
+宠物	Pets
+宠物食品	Pet food
+宠物用品	Pet supplies
+宠物医疗	Veterinary care
+宠物服务	Pet services
+娱乐	Leisure
+游戏	Games
+影音与订阅	Media & subscriptions
+影视	Film & TV
+音乐	Music
+订阅	Subscriptions
+电影	Movies
+视频会员	Video membership
+音乐会员	Music membership
+软件订阅	Software subscription
+云存储	Cloud storage
+社交	Socializing
+休闲与爱好	Recreation & hobbies
+爱好	Hobbies
+演出	Live shows
+展览	Exhibitions
+桌游密室	Board games & escape rooms
+唱歌	Karaoke
+酒吧	Bars
+游乐场	Amusement parks
+亲子活动	Family activities
+收藏	Collectibles
+手工	Crafts
+乐器	Musical instruments
+摄影	Photography
+露营	Camping
+钓鱼	Fishing
+棋牌	Cards & chess
+健康	Health
+门诊	Outpatient care
+就医与用药	Medical care & medicine
+药品	Medicine
+检查	Medical tests
+住院	Hospital stay
+口腔	Dental care
+保健	Wellness
+急诊	Emergency care
+手术	Surgery
+体检	Health checkup
+疫苗	Vaccination
+眼科	Eye care
+心理咨询	Counseling
+中医	Traditional medicine
+康复护理	Rehabilitation
+医疗器械	Medical equipment
+备孕	Preconception care
+孕产与育儿	Pregnancy & child health
+产检	Prenatal care
+分娩	Childbirth
+产后康复	Postpartum recovery
+儿童保健	Child health
+运动	Sports
+运动与调养	Exercise & wellbeing
+健身	Fitness
+球类	Ball sports
+游泳	Swimming
+瑜伽	Yoga
+跑步	Running
+按摩理疗	Massage & therapy
+营养补充	Supplements
+学习	Education
+学费	Tuition
+在校教育	School education
+书籍	Books
+文具	Stationery
+打印	Printing
+幼儿园	Preschool
+学杂费	School fees
+教材	Textbooks
+托管	After-school care
+学生住宿	Student housing
+留学	Study abroad
+课程	Courses
+培训与考试	Training & exams
+考试	Exams
+考证	Certification
+语言学习	Language learning
+兴趣班	Hobby classes
+学科辅导	Tutoring
+职业培训	Job training
+知识付费	Paid learning
+学术科研	Academic research
+人情	Gifts & social
+随礼	Gift money
+亲友往来	Friends & family
+礼物	Gifts
+发红包	Red envelopes sent
+孝亲	Supporting parents
+捐赠	Donations
+请客	Hosting meals
+探望	Visiting gifts
+赡养费	Family support
+子女生活费	Children's living costs
+零花钱	Pocket money
+恋爱	Dating
+婚礼	Wedding
+婚育与礼俗	Family ceremonies
+婚宴	Wedding banquet
+彩礼嫁妆	Bride price & dowry
+婚纱摄影	Wedding photography
+婚戒	Wedding rings
+满月周岁	Baby milestones
+生日庆祝	Birthday parties
+节日礼金	Holiday gifts
+丧葬祭扫	Funerals & remembrance
+旅行	Travel
+住宿	Lodging
+行程与住宿	Trips & lodging
+机票	Flights
+门票	Admission tickets
+租车	Car rental
+签证	Visas
+跟团	Group tours
+旅行交通	Travel transport
+旅行餐饮	Travel meals
+旅行购物	Travel shopping
+自驾游	Road trips
+行李	Luggage
+旅行通信	Travel connectivity
+旅行保险	Travel insurance
+导游服务	Guide services
+出差	Business travel
+度假体验	Holiday experiences
+数字服务	Digital services
+AI服务	AI services
+智能工具	AI tools
+模型接口	Model APIs
+编程助手	Coding assistants
+智能创作	Creative AI
+软件与会员	Software & memberships
+软件买断	Software purchase
+办公协作	Office collaboration
+设计工具	Design tools
+数字素材	Digital assets
+应用内购	In-app purchases
+云与网络	Cloud & network
+云服务器	Cloud servers
+域名注册	Domain registration
+网站托管	Web hosting
+网络加速	Network acceleration
+邮箱服务	Email services
+安全工具	Security tools
+开发工具	Developer tools
+校园	Campus
+校园网	Campus internet
+宿舍生活	Dorm life
+宿舍用电	Dorm electricity
+宿舍用水	Dorm water
+校内洗衣	Campus laundry
+淋浴热水	Hot showers
+门禁补办	Access card replacement
+实训耗材	Lab supplies
+课程与活动	Courses & activities
+社团活动	Student clubs
+校内比赛	Campus competitions
+班级活动	Class activities
+毕业纪念	Graduation mementos
+校车通勤	School shuttle
+其他	Other
+服务费	Service fees
+日常服务	Everyday services
+理发	Haircuts
+美容美甲	Beauty & nails
+证件办理	ID & permits
+法律服务	Legal services
+邮政物流	Post & logistics
+保险	Insurance
+保险与税费	Insurance & taxes
+社保	Social insurance
+医保	Public health insurance
+养老保险	Pension insurance
+寿险	Life insurance
+重疾险	Critical illness cover
+税费	Taxes & fees
+公积金	Housing fund
+银行费用	Bank fees
+贷款利息	Loan interest
+进货	Inventory purchases
+经营与工作	Business & work
+办公	Office expenses
+店铺租金	Shop rent
+人工成本	Labor costs
+营销推广	Marketing
+平台费用	Platform fees
+网站服务	Website services
+设备采购	Equipment purchases
+罚款	Fines
+偶发支出	One-off expenses
+损失	Losses
+赔偿	Compensation paid
+押金	Deposits
+对外借款	Money lent
+偿还借款	Loan repayments
+工资	Salary
+底薪	Base pay
+薪酬	Compensation
+加班费	Overtime
+提成	Commission
+计件工资	Piecework pay
+实习工资	Internship pay
+补发工资	Back pay
+工龄工资	Seniority pay
+岗位津贴	Role allowance
+餐补	Meal allowance
+补助与离职	Allowances & severance
+交通补贴	Travel allowance
+住房补贴	Housing allowance
+通讯补贴	Phone allowance
+出差补助	Business trip allowance
+离职补偿	Severance pay
+奖金	Bonuses
+年终奖	Year-end bonus
+工作奖励	Work rewards
+绩效	Performance pay
+全勤奖	Attendance bonus
+季度奖	Quarterly bonus
+项目奖	Project bonus
+销售奖励	Sales incentives
+内推奖	Referral bonus
+节日福利	Holiday benefits
+奖学金	Scholarships
+学习与活动	Study & activities
+竞赛奖金	Competition winnings
+抽奖中奖	Prize draws
+活动奖励	Activity rewards
+兼职	Side jobs
+接单	Freelancing
+技能与服务	Skills & services
+家教	Private tutoring
+配送	Delivery
+稿费	Writing fees
+设计	Design
+翻译	Translation
+技术服务	Technical services
+摄影服务	Photography services
+讲课	Teaching
+咨询	Consulting
+网约车	Ride-hailing
+平台与零工	Platform & gig work
+直播	Livestreaming
+自媒体	Content creation
+带货	Affiliate sales
+临时工	Temporary work
+摆摊	Street vending
+红包	Red envelopes
+礼金	Cash gifts
+亲友礼金	Gifts from family & friends
+压岁钱	Lunar New Year gifts
+生日红包	Birthday gifts
+节日红包	Holiday envelopes
+婚礼礼金	Wedding gifts
+育儿礼金	Baby gifts
+群红包	Group red envelopes
+理财	Investments
+利息	Interest
+利息与分配	Interest & distributions
+分红	Dividends
+收益	Returns
+存款利息	Deposit interest
+债券利息	Bond interest
+股息	Stock dividends
+基金分红	Fund distributions
+股票收益	Stock gains
+已实现收益	Realized gains
+基金收益	Fund gains
+理财产品	Wealth products
+货币基金	Money market funds
+贵金属收益	Precious metal gains
+汇兑收益	Foreign exchange gains
+退款	Refunds
+退货	Returned goods
+退回与返还	Refunds & rebates
+退票	Ticket refunds
+返现	Cashback
+订单退款	Order refunds
+服务退款	Service refunds
+押金退回	Deposit refunds
+差价退回	Price adjustments
+退税	Tax refunds
+保险退费	Insurance refunds
+手续费退回	Fee refunds
+报销	Reimbursements
+家庭与保障	Household & benefits
+补贴	Subsidies
+生活费	Living allowance
+养老金	Pension
+医保报销	Medical reimbursements
+保险理赔	Insurance claims
+生育津贴	Maternity benefits
+育儿补贴	Child benefits
+失业金	Unemployment benefits
+公积金提取	Housing fund withdrawal
+助学金	Student grants
+赡养抚养费	Family support received
+经营	Business
+经营与出租	Business & rentals
+销售回款	Sales receipts
+服务收入	Service revenue
+店铺收入	Shop revenue
+租金收入	Rental income
+版权授权	Licensing royalties
+农副收入	Farm income
+闲置	Items sold
+资产与往来	Assets & transfers
+卖房	Home sale
+卖车	Car sale
+收回借款	Loan repayments received
+借入款	Borrowed money
+赔偿款	Compensation received
+继承赠与	Inheritance & gifts

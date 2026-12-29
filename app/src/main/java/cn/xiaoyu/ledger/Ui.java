@@ -21,7 +21,11 @@ import org.json.*;
 
 abstract class Ui extends Activity {
   static final int W = MATCH_PARENT, H = WRAP_CONTENT;
-  static final int BG = 0xff151f29,
+  // Density-independent rhythm shared by screens and sheets. PanePlan owns responsive OUTER insets.
+  static final int S4=4, S8=8, S12=12, S16=16, S24=24, HIT=48;
+  static final int FIELD_RADIUS=12, CARD_RADIUS=18, SHEET_RADIUS=22;
+  // Render-time UI roles for the single-task activity. Stable catalog colors and book data never use theme-mode IDs.
+  static int BG = 0xff151f29,
       PANEL = 0xff1f2c39,
       FIELD = 0xff2b3a49,
       EDGE = 0xff304151,
@@ -36,6 +40,7 @@ abstract class Ui extends Activity {
       PURPLE = 0xffb39aff,
       INK = Color.WHITE,
       ACTION = 0xff229bec,
+      BUTTON_PRIMARY = 0xff1573bd, // White normal-sized label: 4.98:1; accent and category colors unchanged.
       SELECTED = 0xff204464;
   // Color belongs to the category, never its position in a filtered list.
   static int expenseColor(String parent) {
@@ -58,13 +63,9 @@ abstract class Ui extends Activity {
   static final int[] INCOME_CHART = {
     MINT, 0xff39ad72, 0xff9beabf, 0xff36c792, 0xff71bc72, 0xffc1efad, 0xff4f9e86
   };
-  static final String[] STYLES = {"微信", "储蓄卡", "现金", "银行", "钱包", "其他", "支付宝", "信用卡"};
+  static final String[] STYLES = {"微信", "储蓄卡", "现金", "存折", "钱包", "其他", "支付宝", "信用卡"};
   static final String[] EXAMPLES = {
-    "微信 · 零钱", "招商银行 · 工资卡", "随身现金", "工商银行 · 储蓄", "云闪付 · 日用", "旅行备用金", "支付宝 · 余额", "中信信用卡 · 尾号 0628"
-  };
-  static final String[] SYMBOLS = {"chat", "card", "cash", "bank", "wallet", "star", "ali", "card"};
-  static final int[] TINTS = {
-    0xff38cc83, 0xff619eff, AMBER, RED, PURPLE, 0xff78c8e5, BLUE, 0xffee83ab
+    "微信 · 零钱", "招商银行 · 工资卡", "随身现金", "工商银行 · 存折", "云闪付 · 日用", "旅行备用金", "支付宝 · 余额", "中信信用卡 · 尾号 0628"
   };
   float den;
   boolean hidden, reduce, entering;
@@ -73,9 +74,45 @@ abstract class Ui extends Activity {
 
   @Override
   public void onCreate(Bundle b) {
+    Theme53.apply(this,Theme53.systemDark(getResources().getConfiguration()));
+    setTheme(themeStyle53());
     super.onCreate(b);
+    resolveLanguage();
     den = getResources().getDisplayMetrics().density;
     reduce = Vault.prefs(this).getBoolean("reduce", false);
+  }
+
+  final int themeStyle53() { return Theme53.style(); }
+  final String themeTitle53() { return Theme53.title(Theme53.mode(this)); }
+  final void chooseTheme53(Runnable after) { Theme53.choose(this, after); }
+
+  // Do not recreate the Activity, re-open a ledger, or discard an unsaved draft on OS night changes.
+  // A system transition while a dialog owns focus is applied once the user closes it.
+  final void resolveTheme53(boolean explicit) {
+    if (!explicit && (!hasWindowFocus() || (sheet != null && sheet.isShowing())
+        || (picker != null && picker.isShowing()))) return;
+    if (!Theme53.apply(this, Theme53.systemDark(getResources().getConfiguration()))) return;
+    setTheme(themeStyle53());
+    Theme53.bars(getWindow(),true);
+    if (this instanceof MainActivity) Theme53.refreshChrome((MainActivity)this);
+  }
+
+  @Override public void onConfigurationChanged(android.content.res.Configuration cfg) {
+    super.onConfigurationChanged(cfg);
+    resolveTheme53(false);
+  }
+  @Override public void onWindowFocusChanged(boolean focused) {
+    super.onWindowFocusChanged(focused);
+    if (focused) resolveTheme53(false);
+  }
+
+  String languageMode() { return Vault.prefs(this).getString("appLanguage", "system"); }
+
+  boolean resolveLanguage() {
+    boolean next = Lang.useEnglish(languageMode(), android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0));
+    boolean changed = next != Lang.en;
+    Lang.en = next;
+    return changed;
   }
 
   int dp(float n) {
@@ -110,6 +147,10 @@ abstract class Ui extends Activity {
     return getResources().getConfiguration().screenWidthDp;
   }
 
+  void scrollFeedback(View scroller) {
+    scroller.setOverScrollMode(motion() ? View.OVER_SCROLL_IF_CONTENT_SCROLLS : View.OVER_SCROLL_NEVER);
+  }
+
   boolean motion() {
     return !reduce && ValueAnimator.areAnimatorsEnabled();
   }
@@ -119,11 +160,11 @@ abstract class Ui extends Activity {
   }
 
   static String money(long n) {
-    return String.format(Locale.US, "%,d.%02d", Math.abs(n) / 100, Math.abs(n) % 100);
+    return DisplayAmount57.format(n, true, true, false);
   }
 
   static String fixed(long n) {
-    return (n < 0 ? "-" : "") + money(n).replace(",", "");
+    return DisplayAmount57.format(n, true, false, true);
   }
 
   String cash(long n) {
@@ -150,15 +191,15 @@ abstract class Ui extends Activity {
 
   GradientDrawable box(int color, float radius, int line) {
     GradientDrawable g = new GradientDrawable();
-    g.setColor(color);
+    g.setColor(Theme53.surfaceColor(color));
     g.setCornerRadius(dp(radius));
-    if (line != 0) g.setStroke(Math.max(1, dp(.75f)), line);
+    if (line != 0) g.setStroke(Math.max(1, dp(.75f)), Theme53.surfaceColor(line));
     return g;
   }
 
   GradientDrawable gradient(int top, int bottom, int radius, int edge) {
     GradientDrawable g =
-        new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {top, bottom});
+        new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {Theme53.surfaceColor(top), Theme53.surfaceColor(bottom)});
     g.setCornerRadius(dp(radius));
     if (edge != 0) g.setStroke(Math.max(1, dp(.75f)), edge);
     return g;
@@ -220,14 +261,41 @@ abstract class Ui extends Activity {
 
   LinearLayout card() {
     LinearLayout l = col();
-    l.setBackground(box(PANEL, 18, 0));
-    pad(l, 15, 4);
+    l.setBackground(box(PANEL, CARD_RADIUS, 0));
+    pad(l, S16, S4);
     return l;
   }
 
+  // Center visible ink within the padded area after auto-sizing. Keep multiline,
+  // styled and truncated text on Android's normal layout and baseline.
+  private final class Caption extends TextView {
+    private final Rect ink = new Rect();
+    Caption() { super(Ui.this); }
+
+    @Override protected void onDraw(Canvas canvas) {
+      Layout layout = getLayout();
+      CharSequence text = getText();
+      if (layout == null || layout.getLineCount() != 1 || layout.getEllipsisCount(0) != 0
+          || !(text instanceof String) || text.length() == 0
+          || (getGravity() & VERTICAL_GRAVITY_MASK) != CENTER_VERTICAL) {
+        super.onDraw(canvas);
+        return;
+      }
+      String label = (String) text;
+      getPaint().getTextBounds(label, 0, label.length(), ink);
+      float center = (getHeight() + getCompoundPaddingTop() - getCompoundPaddingBottom()) * .5f;
+      int dy = Math.round(center - getBaseline() - ink.exactCenterY());
+      if (ink.isEmpty() || Math.abs(dy) > getTextSize() * .18f) dy = 0;
+      int saved = canvas.save();
+      canvas.translate(0, dy);
+      super.onDraw(canvas);
+      canvas.restoreToCount(saved);
+    }
+  }
+
   TextView txt(String title, float size, int color, boolean bold) {
-    TextView v = new TextView(this);
-    v.setTextColor(color);
+    TextView v = new Caption();
+    v.setTextColor(Theme53.inkColor(color));
     v.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
     v.setText(title);
     v.setGravity(CENTER_VERTICAL);
@@ -290,7 +358,7 @@ abstract class Ui extends Activity {
   ImageView icon(String name, int size, int color) {
     ImageView v = new ImageView(this);
     v.setImageResource(Icons.get(name));
-    v.setColorFilter(color);
+    v.setColorFilter(Theme53.inkColor(color));
     v.setScaleType(ImageView.ScaleType.FIT_CENTER);
     v.setMinimumWidth(dp(size));
     v.setMinimumHeight(dp(size));
@@ -344,9 +412,14 @@ abstract class Ui extends Activity {
   TextView button(String t, boolean primary, Runnable r) {
     TextView v = txt(t, primary ? 16 : 14, primary ? INK : SKY, true);
     v.setGravity(CENTER);
-    v.setMinHeight(dp(primary ? 50 : 44));
-    pad(v, 11, 8);
-    v.setBackground(primary ? box(ACTION, 25, 0) : box(FIELD, 18, 0));
+    v.setMinHeight(dp(primary ? 50 : 48));
+    StateListDrawable state = new StateListDrawable();
+    state.addState(new int[]{-android.R.attr.state_enabled}, box(FIELD, primary?25:18, EDGE));
+    state.addState(new int[]{android.R.attr.state_focused}, box(primary?BUTTON_PRIMARY:FIELD, primary?25:18, TEXT));
+    state.addState(new int[0], box(primary?BUTTON_PRIMARY:FIELD, primary?25:18, 0));
+    v.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},new int[]{SUB,primary?INK:SKY}));
+    v.setBackground(state);
+    pad(v, S12, S8);
     return act(v, r);
   }
 
@@ -354,26 +427,10 @@ abstract class Ui extends Activity {
   // Gravity centers a font line, which includes its unused descender area.
   // Center the visible glyphs after Android has selected the final auto-size.
   TextView opticalCaption(String label, int tint) {
-    TextView v = new TextView(this) {
-      private final Rect ink = new Rect();
-      @Override protected void onDraw(Canvas canvas) {
-        Layout line = getLayout();
-        if (line == null || line.getLineCount() != 1 || line.getEllipsisCount(0) > 0) {
-          super.onDraw(canvas);
-          return;
-        }
-        getPaint().getTextBounds(label, 0, label.length(), ink);
-        float x = getWidth() * .5f - getCompoundPaddingLeft() - line.getLineLeft(0) - ink.exactCenterX();
-        float y = getHeight() * .5f - getBaseline() - ink.exactCenterY();
-        int save = canvas.save();
-        canvas.translate(x, y);
-        super.onDraw(canvas);
-        canvas.restoreToCount(save);
-      }
-    };
+    TextView v = new Caption();
     v.setText(label);
     v.setGravity(CENTER);
-    v.setTextColor(tint);
+    v.setTextColor(Theme53.inkColor(tint));
     v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     v.setIncludeFontPadding(false);
     v.setMaxLines(1);
@@ -396,7 +453,7 @@ abstract class Ui extends Activity {
     }
     TextView caption = opticalCaption(label, SKY);
     caption.setGravity(CENTER);
-    add(cell, caption, label.length() > 2 ? 60 : 32, 28);
+    add(cell, caption, Lang.en ? Math.max(34, Math.min(88, 8 * label.length())) : label.length() > 2 ? 60 : 32, 28);
     cell.setContentDescription(label);
     return act(cell, action);
   }
@@ -413,14 +470,14 @@ abstract class Ui extends Activity {
 
   LinearLayout line(String glyph, int tint, String title, String subtitle, Runnable r) {
     LinearLayout l = row();
-    pad(l, 0, 10);
-    l.setMinimumHeight(dp(62));
-    add(l, tile(glyph, tint, 38), 38, 38);
-    space(l, 12);
+    pad(l, 0, S12);
+    l.setMinimumHeight(dp(64));
+    add(l, tile(glyph, tint, 40), 40, 40);
+    space(l, S12);
     LinearLayout t = col();
     full(t, txt(title, 15, TEXT, true));
     if (!subtitle.isEmpty()) {
-      space(t, 4);
+      space(t, S4);
       full(t, txt(subtitle, 12, SUB, false));
     }
     grow(l, t, H);
@@ -432,31 +489,35 @@ abstract class Ui extends Activity {
   }
 
   void label(LinearLayout l, String s) {
-    space(l, 15);
+    space(l, S16);
     full(l, txt(s, 13, SUB, true));
-    space(l, 7);
+    space(l, S8);
   }
 
   void hint(LinearLayout l, String s) {
-    space(l, 8);
+    space(l, S8);
+    full(l, hintText(s));
+  }
+
+  TextView hintText(String s) {
     TextView v = txt(s, 13, SUB, false);
     v.setLineSpacing(dp(2), 1.08f);
-    full(l, v);
+    return v;
   }
 
   EditText edit(String hint, String value, int length) {
     EditText e = new EditText(this);
     e.setSingleLine(true);
     e.setHint(hint);
-    e.setHintTextColor(DIM);
+    e.setHintTextColor(SUB);
     e.setTextColor(TEXT);
     e.setFilters(new InputFilter[] {new InputFilter.LengthFilter(length)});
     e.setTextSize(16);
     e.setText(value);
     e.setSelection(e.length());
-    e.setBackground(box(FIELD, 13, 0));
-    pad(e, 13, 12);
-    e.setMinHeight(dp(49));
+    e.setBackground(box(FIELD, FIELD_RADIUS, 0));
+    pad(e, S12, S12);
+    e.setMinHeight(dp(HIT));
     e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
     e.setSaveEnabled(false);
     return e;
@@ -474,7 +535,7 @@ abstract class Ui extends Activity {
     e.setTextSize(26);
     e.setTypeface(Typeface.DEFAULT_BOLD);
     e.setTextColor(SKY);
-    e.setContentDescription("金额");
+    e.setContentDescription(Lang.t("金额"));
     return e;
   }
 
@@ -500,12 +561,24 @@ abstract class Ui extends Activity {
         180);
   }
 
+  String isoDate(TextView target) {
+    String visible = target.getText().toString();
+    return visible.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") ? visible : (String) target.getTag();
+  }
+  void showDate(TextView target, String iso) {
+    target.setTag(iso);
+    target.setText(Lang.en ? Lang.displayDate(LocalDate.parse(iso)) : iso);
+  }
   void date(TextView target) {
-    LocalDate day = LocalDate.parse(target.getText());
+    LocalDate day = LocalDate.parse(isoDate(target));
+    android.content.res.Configuration config=new android.content.res.Configuration(getResources().getConfiguration());
+    config.setLocale(Lang.locale());
     DatePickerDialog p =
         new DatePickerDialog(
-            this,
-            (a, y, m, d) -> target.setText(LocalDate.of(y, m + 1, d).toString()),
+            new ContextThemeWrapper(this, themeStyle53()) {{
+              applyOverrideConfiguration(config);
+            }},
+            (a, y, m, d) -> showDate(target,LocalDate.of(y, m + 1, d).toString()),
             day.getYear(),
             day.getMonthValue() - 1,
             day.getDayOfMonth());
@@ -520,6 +593,7 @@ abstract class Ui extends Activity {
 
   void secure(Window w) {
     if (w != null && isLocked()) w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    Theme53.bars(w,w==getWindow());
   }
 
   void closePicker() {
@@ -550,27 +624,44 @@ abstract class Ui extends Activity {
 
   Dialog showPanel(String title, View body, View search, String positive, Runnable submit,
       boolean secondary, View footer) {
+    return showPanel(title, body, search, positive, submit, secondary, footer, null);
+  }
+
+  Dialog showPanel(String title, View body, View search, String positive, Runnable submit,
+      boolean secondary, View footer, View heading) {
     if (secondary) closePicker();
     else dismiss();
-    Dialog d = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+    Dialog d = new Dialog(this, Theme53.light()?android.R.style.Theme_Material_Light_Dialog_NoActionBar:android.R.style.Theme_Material_Dialog_NoActionBar);
     if (secondary) picker = d;
     else sheet = d;
     LinearLayout frame = col();
-    frame.setBackground(box(PANEL, 22, 0));
-    pad(frame, 14, 10);
+    frame.setBackground(box(PANEL, SHEET_RADIUS, 0));
+    pad(frame, S16, S12);
     LinearLayout head = col();
     head.setGravity(CENTER_HORIZONTAL);
     View grip = new View(this);
     grip.setBackground(box(0xff526679, 3, 0));
     add(head, grip, 36, 4);
-    space(head, 5);
+    space(head, S4);
     LinearLayout titleRow = row();
-    titleRow.setPadding(dp(5), 0, 0, 0);
-    grow(titleRow, one(title, 18, TEXT, true), 46);
-    ImageView close = control("close", "关闭", d::dismiss);
-    close.setBackground(box(FIELD, 20, 0));
-    pad(close, 8, 8);
-    add(titleRow, close, 34, 34);
+    // The panel already supplies S16 on both sides. Keep its title aligned to its body.
+    titleRow.setTag("panel-title-row");
+    if (heading == null) {
+      TextView caption=txt(title,18,TEXT,true);
+      caption.setMaxLines(2);caption.setEllipsize(TextUtils.TruncateAt.END);caption.setGravity(START|CENTER_VERTICAL);
+      caption.setMinHeight(dp(48));grow(titleRow,caption,H);
+    }
+    else {
+      d.setTitle(title);
+      grow(titleRow, heading, 46);
+      space(titleRow, 8);
+    }
+    ImageView close = control("close", Lang.t("关闭"), d::dismiss);
+    // The visible disk remains 34dp with an 18dp glyph; the hit target is 48dp.
+    close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x248eccff),
+        new InsetDrawable(box(FIELD,20,0),dp(7)),null));
+    pad(close,15,15);
+    add(titleRow,close,HIT,HIT);
     full(head, titleRow);
     full(frame, head);
     float[] origin = new float[1];
@@ -597,23 +688,23 @@ abstract class Ui extends Activity {
         });
     if (search != null) {
       full(frame, search);
-      space(frame, 5);
+      space(frame, S4);
     }
-    space(frame, 4);
+    space(frame, S4);
     if (body instanceof ListView) {
       frame.addView(body, new LinearLayout.LayoutParams(W, H, 1));
     } else {
       ScrollView scroll = new ScrollView(this);
       scroll.setVerticalScrollBarEnabled(false);
-      scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+      scrollFeedback(scroll);
       scroll.addView(body, new FrameLayout.LayoutParams(W, H));
       frame.addView(scroll, new LinearLayout.LayoutParams(W, H, 1));
     }
     if (footer != null) full(frame, footer);
     if (positive != null) {
-      space(frame, 10);
+      space(frame, S8);
       full(frame, button(positive, true, submit));
-      space(frame, 4);
+      space(frame, S4);
     }
     d.setCanceledOnTouchOutside(true);
     d.setContentView(frame);
@@ -673,9 +764,11 @@ abstract class Ui extends Activity {
     pad(desc, 6, 8);
     full(content, desc);
     space(content, 10);
-    LinearLayout buttons = row();
-    grow(buttons, button("取消", false, this::closePicker), 48);
-    space(buttons, 10);
+    boolean stack=widthDp()<340 || getResources().getConfiguration().fontScale>1.25f;
+    LinearLayout buttons = stack?col():row();
+    TextView cancel=button(Lang.t("取消"),false,this::closePicker);
+    if(stack)full(buttons,cancel);else grow(buttons,cancel,H);
+    space(buttons, S8);
     TextView ok =
         button(
             yes,
@@ -684,8 +777,8 @@ abstract class Ui extends Activity {
               closePicker();
               action.run();
             });
-    if (yes.contains("删除") || yes.contains("清空")) ok.setBackground(box(0xffce4653, 24, 0));
-    grow(buttons, ok, 48);
+    if (yes.contains(Lang.t("删除")) || yes.contains(Lang.t("清空"))) ok.setBackground(box(0xffce4653, 24, 0));
+    if(stack)full(buttons,ok);else grow(buttons,ok,H);
     full(content, buttons);
     showPanel(title, content, null, null, null, true);
   }
@@ -701,10 +794,11 @@ abstract class Ui extends Activity {
     add(line, tile(glyph, tint, size), size, size);
     space(line, 11);
     LinearLayout text = col();
-    full(text, one(title, 16, TEXT, true));
+    TextView optionTitle=txt(title,16,TEXT,true); optionTitle.setMaxLines(Lang.en ? 3 : 2); optionTitle.setEllipsize(TextUtils.TruncateAt.END);
+    full(text,optionTitle);
     if (!subtitle.isEmpty()) {
       space(text, 4);
-      full(text, one(subtitle, 13, selected ? 0xffa7d9ff : SUB, false));
+      TextView sub=txt(subtitle,13,selected ? Theme53.selectedSubtitle() : SUB,false); sub.setMaxLines(2); sub.setEllipsize(TextUtils.TruncateAt.END); full(text,sub);
     }
     grow(line, value == null ? text : moneyRow(text, value, 15, TEXT), H);
     space(line, 8);
@@ -712,7 +806,7 @@ abstract class Ui extends Activity {
     check.setBackground(box(ACTION, 12, 0));
     pad(check, 3, 3);
     check.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
-    if (selected) check.setContentDescription("已选中");
+    if (selected) check.setContentDescription(Lang.t("已选中"));
     add(line, check, 21, 21);
     return line;
   }
@@ -739,25 +833,61 @@ abstract class Ui extends Activity {
 
   void columns(
       LinearLayout out, int n, int count, java.util.function.IntFunction<View> f, int height) {
+    columns(out, n, count, f, height, 6, 7);
+  }
+
+  // A weighted MATCH_PARENT child's natural height cannot size a wrap-content row:
+  // the fixed, square horizontal gap would become its only non-matching child.
+  // Measure each option at its final width, then give every peer the tallest height.
+  private LinearLayout equalOptionRow() {
+    LinearLayout row = new LinearLayout(this) {
+      @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        for (int i = 0; i < getChildCount(); i++) {
+          LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) getChildAt(i).getLayoutParams();
+          if (lp.weight > 0) lp.height = H;
+        }
+        super.onMeasure(widthSpec, heightSpec);
+        int height = 0;
+        for (int i = 0; i < getChildCount(); i++) {
+          View child = getChildAt(i);
+          if (((LinearLayout.LayoutParams) child.getLayoutParams()).weight > 0)
+            height = Math.max(height, child.getMeasuredHeight());
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+          LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) getChildAt(i).getLayoutParams();
+          if (lp.weight > 0) lp.height = height;
+        }
+        super.onMeasure(widthSpec, heightSpec);
+      }
+    };
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setBaselineAligned(false);
+    row.setGravity(CENTER_VERTICAL);
+    return row;
+  }
+
+  void columns(LinearLayout out, int n, int count, java.util.function.IntFunction<View> f,
+      int height, int columnGap, int rowGap) {
     // Measure the live panel. A picker may stay open across a fold or split-screen drag.
     LinearLayout grid = new LinearLayout(this) {
       int last = -1;
       @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int available = View.MeasureSpec.getSize(widthSpec);
         float scale = Math.max(1f, getResources().getConfiguration().fontScale);
-        int minCell = n == 3 ? 93 : n == 4 ? 62 : 50;
-        int cols = Math.max(1, Math.min(n, (available + dp(6)) / Math.max(1, dp(minCell * scale + 6))));
+        int minCell = n == 3 ? 93 : n == 4 ? (Lang.en ? 72 : 62) : n == 6 ? (Lang.en ? 68 : 48) : 50;
+        int cols = Math.max(1, Math.min(n, (available + dp(columnGap)) / Math.max(1, dp(minCell * scale + columnGap))));
+        if (n == 6 && count == 12 && cols == 5) cols = 4;
         if (cols != last) {
           last = cols;
           removeAllViews();
           for (int i = 0; i < count; i += cols) {
-            LinearLayout line = row();
+            LinearLayout line = height == W ? equalOptionRow() : row();
             for (int j = 0; j < cols; j++) {
-              if (j > 0) space(line, 6);
+              if (j > 0) space(line, columnGap);
               grow(line, i + j < count ? f.apply(i + j) : new Space(Ui.this), height);
             }
             full(this, line);
-            if (i + cols < count) space(this, 7);
+            if (i + cols < count) space(this, rowGap);
           }
         }
         super.onMeasure(widthSpec, heightSpec);
