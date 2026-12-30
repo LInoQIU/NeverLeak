@@ -170,7 +170,7 @@ final class Tools {
 
   void backupMenu() {
     LinearLayout l = a.col();
-    a.full(l,a.line("save",SKY,Lang.either("导出 CSV 表格","Export CSV"),Lang.either("按日期和账户导出明文流水；不能用于恢复","Plaintext transactions by date and account; not a backup"),a.csv53::open));
+    a.full(l,a.line("lock",SKY,Lang.either("导出 CSV 表格","Export CSV"),Lang.either("按日期和账户筛选，仅保存为加密 ZIP","Filter by date and account. Encrypted ZIP only."),a.csv53::open));
     a.divider(l);
     a.full(l, a.line("save", BLUE, Lang.t("导出加密备份"), Lang.t("可用于换机或同步"), this::export));
     a.divider(l);
@@ -414,24 +414,30 @@ final class Tools {
     final byte[] raw;
     final boolean replace;
     final JSONObject choices = new JSONObject();
+    long reviewedRevision;
     int step;
     JSONArray conflicts;
 
     Review(byte[] data, boolean restore) {
       raw = data;
       replace = restore;
+      reviewedRevision = a.loaded ? Core.revision() : -1;
     }
 
     JSONObject command(String op) {
       return obj(
-          "op", op, "replace", replace, "choices", choices, "today", Vault.date("yyyy-MM-dd"), "displayLang", Lang.en ? "en" : "zh");
+          "op", op, "reviewRevision", reviewedRevision, "replace", replace, "choices", choices, "today", Vault.date("yyyy-MM-dd"), "displayLang", Lang.en ? "en" : "zh");
     }
 
     void begin() {
+      if (a.loaded && !a.requireVisibleAmounts()) return;
       a.work(
           () -> {
-            if (!a.loaded) Core.prepareRecovery();
-            return ask(command("preview"), raw);
+            if (reviewedRevision < 0) {
+              Core.prepareRecovery();
+              reviewedRevision = Core.revision();
+            }
+            return Core.preview(command("preview"), raw);
           },
           report -> {
             conflicts = report.optJSONArray("conflicts");
@@ -446,6 +452,7 @@ final class Tools {
     }
 
     void conflict() {
+      if (a.loaded && !a.requireVisibleAmounts()) return;
       JSONObject item = conflicts.optJSONObject(step);
       boolean naming = item.optString("type").equals("分类同名");
       boolean duplicate = item.optString("type").equals("疑似重复流水");
@@ -533,6 +540,7 @@ final class Tools {
     }
 
     void show(JSONObject report) {
+      if (a.loaded && !a.requireVisibleAmounts()) return;
       LinearLayout l = a.col();
       JSONObject local = report.optJSONObject("local"), remote = report.optJSONObject("remote");
       boolean identical = report.optBoolean("identical") && a.loaded;

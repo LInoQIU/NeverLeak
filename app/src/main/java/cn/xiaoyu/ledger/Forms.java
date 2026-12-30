@@ -209,7 +209,14 @@ abstract class Forms extends Session {
     return tail;
   }
 
+  boolean requireVisibleAmounts() {
+    if (!hidden) return true;
+    note(Lang.either("金额已隐藏，请先在总览或账户页显示金额。","Show amounts in Overview or Accounts first."));
+    return false;
+  }
+
   void preferences(JSONObject a) {
+    if (!profile.account(a.optString("id")).optString("tail").isEmpty() && !requireVisibleAmounts()) return;
     String id = a.optString("id");
     JSONObject item = profile.account(id);
     LinearLayout body = col();
@@ -411,6 +418,7 @@ abstract class Forms extends Session {
 
   void budget() {
     long old = data.optLong("budget");
+    if (old > 0 && !requireVisibleAmounts()) return;
     LinearLayout body = col();
     label(body, FxUi.tr("支出上限（人民币）","Spending limit (CNY)"));
     EditText value = amount(old == 0 ? "" : fixed(old), false);
@@ -507,6 +515,7 @@ abstract class Forms extends Session {
   void account(JSONObject original){ account(original,null); }
   private void account(JSONObject original, JSONObject form) {
     boolean fresh = original == null;
+    if (!fresh && !requireVisibleAmounts()) return;
     JSONObject existing = fresh ? obj() : original;
     String key = form==null?existing.optString("id", uuid()):form.optString("id");
     int[] style = {form==null?existing.optInt("style",0):form.optInt("style")};
@@ -711,6 +720,7 @@ abstract class Forms extends Session {
     win.setOnDismissListener(dialog->{
       if(sheet==win)sheet=null;
       if(accountWindow==win){accountWindow=null;redrawAccount=null;}
+      interactionFinished();
     });
   }
 
@@ -1055,6 +1065,7 @@ abstract class Forms extends Session {
   }
 
   void transaction(JSONObject existing, String chosen, boolean copy) {
+    if (existing != null && !requireVisibleAmounts()) return;
     if ((existing == null || copy) && activeCount == 0) {
       noActiveAccount();
       return;
@@ -1111,6 +1122,7 @@ abstract class Forms extends Session {
     if (saving || e == null || sheet == null || e.window != sheet || !sheet.isShowing() || e.editMode) return;
     if (e.amount.length() == 0 && e.noteField.length() == 0 && e.cat.isEmpty()) return;
     JSONObject draft = obj("type", e.type, "cat", e.cat, "a", e.from, "b", e.to,
+        "srcCurrency", e.currency(), "dstCurrency", FxUi.ccy(byId.get(e.to)),
         "date", isoDate(e.date), "note", e.noteField.getText().toString(),
         "expression", e.amount.getText().toString(),"fxDraft",e.fxFields.draft());
     try {
@@ -1124,8 +1136,15 @@ abstract class Forms extends Session {
 
   boolean restoreDraft(JSONObject draft) {
     String from = draft.optString("a"), to = draft.optString("b"), type = draft.optString("type");
-    if (!active(from) || type.equals("move") && !active(to)) {
+    if (!"out".equals(type) && !"in".equals(type) && !"move".equals(type)) return false;
+    if (!active(from) || type.equals("move") && (!active(to) || from.equals(to))) {
       note(Lang.t("草稿账户已不可用，请重新选择"));
+      return false;
+    }
+    // Never reinterpret the saved expression or rate in a different currency.
+    if (draft.has("srcCurrency") && !FxUi.ccy(byId.get(from)).equals(draft.optString("srcCurrency"))
+        || type.equals("move") && draft.has("dstCurrency") && !FxUi.ccy(byId.get(to)).equals(draft.optString("dstCurrency"))) {
+      note(Lang.either("账户币种已变更，请重新输入金额和汇率。","Account currency changed. Re-enter the amount and rate."));
       return false;
     }
     Editor e = new Editor(null, from, false);
@@ -1369,6 +1388,7 @@ abstract class Forms extends Session {
       window.setOnDismissListener(d -> {
         if (sheet == window) sheet = null;
         if (openEditor == this) openEditor = null;
+        interactionFinished();
       });
       amount.requestFocus();
       amount.setSelection(amount.length());

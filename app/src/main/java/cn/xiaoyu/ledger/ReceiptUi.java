@@ -114,7 +114,7 @@ final class ReceiptUi {
     boolean inst="installment".equals(raw(p,"kind"));
     String c=raw(p,"currency"),due=raw(p,"nextDue");
     int index=p.optInt("nextIndex",-1);
-    LinearLayout card=paper(a,body,PlanUi.kind(inst)+" · "+PlanUi.shownStatus(p),raw(p,"name"),
+    LinearLayout card=paper(a,body,PlanUi.kind(inst)+" · "+PlanUi.shownStatus(p),a.hidden?"••••":raw(p,"name"),
         p.optString("icon",inst?"list":"clock"),SKY,"",TEXT);
     field(a,card,Lang.t("账户"),a.name(raw(p,"a")),false);
     field(a,card,Lang.t("分类"),a.library.title("out",raw(p,"cat")),false);

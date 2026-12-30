@@ -62,7 +62,9 @@ final class CardNetworkUi {
   }
   static TextView caption(Ui a,String prefix,List<String> ids,String suffix,int color){
     TextView v=a.txt("",12,color,false);v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-    v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);v.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+    v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+    if (android.os.Build.VERSION.SDK_INT >= 29)
+      v.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE);
     v.setMaxLines(3);v.setEllipsize(TextUtils.TruncateAt.END);
     SpannableStringBuilder s=new SpannableStringBuilder(prefix);
     for(String id:ids){CardNetworks.Brand b=CardNetworks.get(id);if(b==null)continue;

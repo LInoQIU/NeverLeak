@@ -320,7 +320,9 @@ abstract class Session extends Ui {
     try {
       BiometricPrompt.Builder b =
           new BiometricPrompt.Builder(this).setTitle("NeverLeak").setSubtitle(Lang.t("验证身份以访问本机账本"));
-      if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(0x000f | 0x8000);
+      if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(
+          android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+          | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL);
       else if (Build.VERSION.SDK_INT == 29) b.setDeviceCredentialAllowed(true);
       else
         b.setNegativeButton(
@@ -412,6 +414,7 @@ abstract class Session extends Ui {
                           progress.setVisibility(View.GONE);
                           saving = false;
                           success.accept(result);
+                          interactionFinished();
                         }));
           } catch (Exception | LinkageError e) {
             String msg = error(e);
@@ -422,6 +425,7 @@ abstract class Session extends Ui {
                           progress.setVisibility(View.GONE);
                           saving = false;
                           fail.accept(msg);
+                          interactionFinished();
                         }));
           }
         });

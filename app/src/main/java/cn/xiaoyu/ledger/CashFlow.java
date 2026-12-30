@@ -227,7 +227,9 @@ final class CashFlow {
     if (daily == null) return;
     LinearLayout card = a.card(), title = a.row();
     a.pad(card, 14, 12);
-    a.grow(title, a.txt(Lang.t("日统计"), 17, TEXT, true), 40);
+    boolean narrow = a.paneWidth() < 370 || a.getResources().getConfiguration().fontScale > 1.15f;
+    TextView heading = a.txt(Lang.t("日统计"), 17, TEXT, true);
+    if (!narrow) a.grow(title, heading, HIT);
     TextView date = a.number("", 14, SKY);
     date.setGravity(CENTER);
     TextView balance = line(card, Lang.t("日末余额"), TEXT, 20, 34);
@@ -263,10 +265,12 @@ final class CashFlow {
     };
     arrows[0] = a.control("left", Lang.t("前一天"), () -> jump.accept(trend.at - 1));
     arrows[1] = a.control("right", Lang.t("后一天"), () -> jump.accept(trend.at + 1));
-    a.add(title, arrows[0], 40, 40);
-    a.add(title, date, a.slim() ? 75 : 89, 40);
-    a.add(title, arrows[1], 40, 40);
-    card.addView(title, 0, new LinearLayout.LayoutParams(W, a.dp(42)));
+    a.add(title, arrows[0], HIT, HIT);
+    if (narrow) a.grow(title, date, HIT);
+    else a.add(title, date, 98, HIT);
+    a.add(title, arrows[1], HIT, HIT);
+    card.addView(title, 0, new LinearLayout.LayoutParams(W, a.dp(HIT)));
+    if (narrow) card.addView(heading, 0, new LinearLayout.LayoutParams(W, H));
     a.add(card, trend, W, a.dual() ? 138 : 105);
     a.space(card, 6);
     a.divider(card);
@@ -276,7 +280,7 @@ final class CashFlow {
     figures[2] = line(card, Lang.t("净收支"), SKY, 16, 28);
     a.space(card, 9);
     details.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,TypedValue.COMPLEX_UNIT_SP);
-    a.add(card, details, W, 43);
+    a.add(card, details, W, HIT);
     jump.accept(focus != null && month.equals(YearMonth.from(focus))
         ? Math.min(focus.getDayOfMonth(), days) - 1 : days - 1);
     a.full(host, card);

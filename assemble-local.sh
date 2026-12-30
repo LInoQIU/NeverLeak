@@ -23,9 +23,9 @@ if [[ "${PREVIEW:-}" == 1 ]]; then
 fi
 "$B/aapt2" link "${link_opts[@]}" -I "$J" --manifest AndroidManifest.xml --java gen -o base.apk res.zip
 mapfile -d '' java_files < <(find "$M/java" gen -name '*.java' -print0)
-java -m jdk.compiler/com.sun.tools.javac.Main -Xlint:-options -encoding UTF-8 -source 8 -target 8 -bootclasspath "$J:$B/core-lambda-stubs.jar" -classpath "$ROOT/app/libs/core-3.5.3.jar" -d classes "${java_files[@]}"
+java -m jdk.compiler/com.sun.tools.javac.Main -Xlint:-options -encoding UTF-8 -source 8 -target 8 -bootclasspath "$J:$B/core-lambda-stubs.jar" -classpath "$ROOT/app/libs/core-3.5.3.jar:$ROOT/app/libs/zip4j-2.12.0.jar" -d classes "${java_files[@]}"
 mapfile -d '' class_files < <(find classes -name '*.class' -print0)
-"$B/d8" --lib "$J" --min-api 26 --output dex "$ROOT/app/libs/core-3.5.3.jar" "${class_files[@]}"
+"$B/d8" --lib "$J" --min-api 26 --output dex "$ROOT/app/libs/core-3.5.3.jar" "$ROOT/app/libs/zip4j-2.12.0.jar" "${class_files[@]}"
 (cd dex && zip -q ../base.apk classes.dex)
 for abi in armeabi-v7a arm64-v8a x86 x86_64; do
     mkdir -p "lib/$abi"

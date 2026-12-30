@@ -16,6 +16,8 @@ final class Theme53 {
     static final String KEY="uiThemeMode53";
     static final String[] MODES={Theme53Palette.SYSTEM,Theme53Palette.SEA,Theme53Palette.MIST};
     private static Theme53Palette palette=Theme53Palette.DARK;
+    static int heroFill(){return light()?0xeff5faff:0xd0182949;}
+    static int heroStroke(){return light()?0x665075a1:0x66bdd9ff;}
     static boolean light(){return palette==Theme53Palette.LIGHT;}
     static boolean systemDark(Configuration c){return (c.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;}
     static String mode(Ui a){return Theme53Palette.normalized(Vault.prefs(a).getString(KEY,Theme53Palette.SEA));}

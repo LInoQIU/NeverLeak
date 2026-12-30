@@ -26,7 +26,7 @@ final class Art {
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path outline = new Path(), ribbon = new Path();
     final Path[] contours = new Path[36];
-    Shader base, haze, fold, edge, shade, glint;
+    Shader base, haze, fold, edge, shade, glint, veil;
 
     Sea(Ui a) {
       super(a);
@@ -67,6 +67,9 @@ final class Art {
               0xff5d95ff,
               0xffcedcff,
               0x56cfddff);
+      veil = Theme53.light()
+          ? linear(w*.34f,0,w*.94f,0,0x00f5faff,0x44f5faff,0x60f5faff)
+          : linear(w*.34f,0,w*.94f,0,0x00111d38,0x66111d38,0x80111d38);
       shade = linear(0, h * .38f, 0, h, 0x00131726, 0xc4192336, 0xff1c2837);
       glint = halo(w * .88f, h * .36f, w * .23f, 0x6f9abaff);
 
@@ -121,6 +124,8 @@ final class Art {
       p.setStyle(Paint.Style.FILL);
       p.setAlpha(255);
       c.restore();
+      p.setShader(veil);
+      c.drawPath(outline, p);
       p.setShader(shade);
       c.drawPath(outline, p);
     }
@@ -368,7 +373,6 @@ final class Art {
   static final class Dock extends FrameLayout {
     static final int RAIL_SIDE = 3; // horizontal inset for the capsule and its shadow
     final Ui u;
-    final IntConsumer navigate;
     final RectF rail = new RectF(), lens = new RectF();
     final String[] names = {"总览", "流水", "统计", "账户"};
     final Drawable[] icons = new Drawable[4], active = new Drawable[4];
@@ -384,7 +388,6 @@ final class Art {
     Dock(Ui a, IntConsumer callback) {
       super(a);
       u = a;
-      navigate = callback;
       setOutlineProvider(
           new ViewOutlineProvider() {
             @Override
@@ -398,7 +401,7 @@ final class Art {
       setElevation(a.dp(5));
       setWillNotDraw(false);
       label.setTextAlign(Paint.Align.CENTER);
-      label.setTypeface(Typeface.create("sans-serif-medium", 0));
+      label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
       for (int i = 0; i < 4; i++) {
         int k = i;
         View target = new View(a);
@@ -620,7 +623,7 @@ final class Art {
         dragging = false;
         int to = ok ? hover : selected;
         select(to);
-        if (ok) navigate.accept(to);
+        if (ok) getChildAt(to).performClick();
       }
       return true;
     }

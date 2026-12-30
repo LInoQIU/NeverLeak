@@ -80,6 +80,14 @@ final class FxUi {
     if(r.optString("kind").equals("move"))return f.optLong("fee")>0?" · "+tr("手续费 ","Fee ")+label(a,f.optString("src"),f.optLong("fee"),true):"";
     return r.isNull("postedCny")?"":" · "+tr("入账 ","Posted ")+label(a,"CNY",r.optLong("postedCny"),true);
   }
+  static int rowColor(JSONObject r){
+    if(r.optBoolean("feeOnly"))return Ui.TEXT;
+    String kind=r.optString("kind");
+    if("in".equals(kind))return Ui.MINT;
+    if(!"move".equals(kind))return Ui.TEXT;
+    return r.optJSONObject("fx")!=null || r.optLong("net")==0 ? Ui.PURPLE
+        : r.optLong("net")>0 ? Ui.MINT : Ui.TEXT;
+  }
   static String rowAmount(Forms a,JSONObject r){
     JSONObject f=r.optJSONObject("fx");long net=r.optLong("net");
     if(f==null)return net==0?(a.hidden?"••••":"⇄ "+Ui.money(r.optLong("value"))):a.signed(net);
@@ -131,7 +139,7 @@ final class FxUi {
   static View baseControl(MainActivity a,boolean hero){
     String base=FxRates.base(a);
     LinearLayout b=a.row();b.setGravity(CENTER);
-    b.setBackground(new android.graphics.drawable.InsetDrawable(a.box(hero?0x26b2cbff:Ui.FIELD,10,hero?0x50bdd9ff:Ui.EDGE),0,a.dp(8),0,a.dp(8)));
+    b.setBackground(new android.graphics.drawable.InsetDrawable(a.box(hero?Theme53.heroFill():Ui.FIELD,hero?16:10,hero?Theme53.heroStroke():Ui.EDGE),0,a.dp(8),0,a.dp(8)));
     // The inset drawable supplies optical height only. Apply content padding AFTER setting it.
     a.pad(b,Ui.S12,0);
     int tint=hero?0xffe7edff:Ui.SKY;

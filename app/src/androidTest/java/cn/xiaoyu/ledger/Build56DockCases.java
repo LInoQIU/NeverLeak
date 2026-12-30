@@ -39,7 +39,11 @@ final class Build56DockCases {
     for (int i=0;i<3;i++) {
       android.widget.TextView title=a.root.findViewWithTag("summary-label-"+i);
       android.widget.TextView amount=a.root.findViewWithTag("summary-value-"+i);
-      String shown=(a.data.optInt("missingMonth")>0&&!a.hidden?"≈ ":"")+a.cash(a.data.optLong(keys[i]));
+      String shown=a.cash(a.data.optLong(keys[i]));
+      if(!a.hidden && a.data.optInt(i==0?"missingExpense":i==1?"missingIncome":"missingMonth")>0) {
+        boolean none=i==2 ? a.data.optLong("exp")==0 && a.data.optLong("inc")==0 : a.data.optLong(keys[i])==0;
+        shown=none ? "—" : "≈ "+shown;
+      }
       if (title==null || amount==null || !(shared?labels[i]:month+" "+labels[i]).contentEquals(title.getText())
           || !shown.contentEquals(amount.getText())) throw new AssertionError("summary field "+i);
       for (android.widget.TextView t : new android.widget.TextView[]{title,amount}) {

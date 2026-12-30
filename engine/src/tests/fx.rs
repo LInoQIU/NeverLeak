@@ -111,3 +111,34 @@ fn view_fx(b:&Book,base:&str,rates:V)->V{b.view(&json!({"month":"2024-03","today
  assert!(en.contains("Default order")&&en.contains("Icon: Wallet")&&en.contains("Color: Default"));assert!(zh.contains("默认顺序")&&zh.contains("图标: 钱包"));
  assert!(en.contains("用户 / alias")&&zh.contains("用户 / alias"));assert_eq!(bytes(&b).unwrap(),before);
 }
+
+#[test]
+fn unpriced_income_and_future_costs_do_not_taint_today_spending() {
+    let mut b = Book::new();
+    acc(&mut b, "mop", "MOP", "5", "").unwrap();
+    acc(&mut b, "wallet", "CNY", "10", "").unwrap();
+    b.edit(&event("i", "mop", "", "in", "2.50")).unwrap();
+    b.edit(&event("cost", "wallet", "", "out", "3")).unwrap();
+    let v = view_fx(&b, "CNY", json!({}));
+    assert_eq!(v["missingIncome"], 1);
+    assert_eq!(v["missingExpense"], 0);
+    assert_eq!(v["exp"], 300);
+    assert_eq!(v["dailyAverage"], 30);
+    let mut later = event("later", "mop", "", "out", "1");
+    // A book reopened with an earlier local date must still respect the report cutoff.
+    later["today"] = json!("2024-03-12");
+    later["day"] = json!("2024-03-12");
+    b.edit(&later).unwrap();
+    let v = view_fx(&b, "CNY", json!({}));
+    assert_eq!(v["missingExpense"], 1);
+    assert_eq!(v["missingDaily"], 0);
+    let mut transfer = event("fee", "mop", "wallet", "move", "1");
+    transfer["received"] = json!("0.9");
+    transfer["fee"] = json!("0.1");
+    b.edit(&transfer).unwrap();
+    let v = view_fx(&b, "CNY", json!({}));
+    assert_eq!(v["missingExpense"], 2);
+    assert_eq!(v["missingDaily"], 1);
+    assert_eq!(v["missingMonth"], 3);
+    assert_eq!(v["missingIncome"], 1);
+}

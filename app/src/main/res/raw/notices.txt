@@ -992,6 +992,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
+Zip4j 2.12.0 · Srikanth Reddy Lingala · Apache-2.0 · https://github.com/srikanth-lingala/zip4j
 ZXing Core 3.5.3 · Copyright ZXing authors · https://github.com/zxing/zxing
 
                                  Apache License

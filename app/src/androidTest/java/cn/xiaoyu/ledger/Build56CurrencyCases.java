@@ -22,7 +22,13 @@ final class Build56CurrencyCases {
     String base=FxRates.base(a);
     String desc=FxUi.tr("\u5207\u6362\u8d44\u4ea7\u663e\u793a\u5e01\u79cd\uff1a","Change display currency: ")+base;
     for(int page:new int[]{0,3}){
-      t.ui(()->a.go(page));t.await("base control laid out",()->{View v=t.find(a.root,desc);return v!=null&&v.getWidth()>0;});
+      t.ui(()->a.go(page));t.await("base control laid out on page "+page,()->{
+        // The outgoing page has the same currency control until the async view request returns.
+        if(a.previous!=page || a.page!=page)return false;
+        View v=t.find(a.root,desc);
+        return v instanceof LinearLayout && v.isLaidOut() && v.getWidth()>0
+            && ((TextView)((LinearLayout)v).getChildAt(0)).getLayout()!=null;
+      });
       t.ui(()->{LinearLayout control=(LinearLayout)t.find(a.root,desc);uncut(t,(TextView)control.getChildAt(0),true);
         t.check(control.getWidth()>=a.dp(72)&&control.getHeight()>=a.dp(Ui.HIT)&&control.getPaddingLeft()>=a.dp(Ui.S12)&&control.getPaddingRight()>=a.dp(Ui.S12));});
       t.tap(desc);t.await("all currency rows measured",()->{View v=t.find(t.top(),"AED, "+FxCurrency.name("AED"));return v!=null&&v.getWidth()>0;});

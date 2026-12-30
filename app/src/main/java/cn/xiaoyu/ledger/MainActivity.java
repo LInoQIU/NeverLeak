@@ -34,6 +34,11 @@ public final class MainActivity extends Forms {
   int previous = 0, accountOffset = 0;
   Tools tools;
  
+  @Override void interactionFinished() {
+    // A quick-entry sheet or a pending write may have deferred this foreground check.
+    if (alive() && sheet == null && picker == null) plans.ready();
+  }
+
   @Override
   void resumeBook() {
     plans.resumed();
@@ -180,6 +185,7 @@ public final class MainActivity extends Forms {
 
   @Override
   public void onDestroy() {
+    csv53.discard();
     if (codes != null) codes.stop();
     super.onDestroy();
   }
@@ -685,6 +691,8 @@ public final class MainActivity extends Forms {
     space(top, 2);
     ImageView hide = icon(hidden ? "hidden" : "eye", 34, 0xffdce5ff);
     hide.setContentDescription(hidden ? Lang.t("显示金额") : Lang.t("隐藏金额"));
+    hide.setBackground(new android.graphics.drawable.InsetDrawable(
+        box(Theme53.heroFill(),16,Theme53.heroStroke()),dp(8)));
     pad(hide, 14, 14);
     add(top, act(hide, () -> save(obj("op", "hide"), "", null)), 48, 48);
     add(top, FxUi.baseControl(this,true), H, 48);
@@ -692,8 +700,8 @@ public final class MainActivity extends Forms {
     String str = FxUi.total(this);
     TextView balance = number(str, paneWidth() < 320 ? 35 : paneWidth() >= 440 ? 48 : 41, TEXT);
     SpannableString text = new SpannableString(str);
-    text.setSpan(new RelativeSizeSpan(.65f), 0, Math.min(str.length(),Math.max(1,str.indexOf(' '))), 0);
-    text.setSpan(new ForegroundColorSpan(Theme53.inkColor(0xffc4d6ff)), 0, Math.min(str.length(),Math.max(1,str.indexOf(' '))), 0);
+    text.setSpan(new RelativeSizeSpan(.65f), 0, Math.min(str.length(),Math.max(1,str.lastIndexOf(' '))), 0);
+    text.setSpan(new ForegroundColorSpan(Theme53.inkColor(0xffc4d6ff)), 0, Math.min(str.length(),Math.max(1,str.lastIndexOf(' '))), 0);
     if (str.contains("."))
       text.setSpan(new RelativeSizeSpan(.68f), str.indexOf('.'), str.length(), 0);
     balance.setText(text);
@@ -740,7 +748,14 @@ public final class MainActivity extends Forms {
     String[] icons = {"expense", "income", "wallet"};
     int[] colors = {0xffffb583, MINT, 0xff95afff};
     String period = Lang.shortMonth(month);
-    String prefix = data.optInt("missingMonth") > 0 && !hidden ? "≈ " : "";
+    String[] valuesText = {cash(sums[0]), cash(sums[1]), cash(sums[2])};
+    if (!hidden) {
+      // With no priced subtotal, a printed zero suggests that no money changed hands.
+      if (data.optInt("missingExpense") > 0) valuesText[0] = sums[0]==0 ? "—" : "≈ " + valuesText[0];
+      if (data.optInt("missingIncome") > 0) valuesText[1] = sums[1]==0 ? "—" : "≈ " + valuesText[1];
+      if (data.optInt("missingMonth") > 0)
+        valuesText[2] = sums[0]==0 && sums[1]==0 ? "—" : "≈ " + valuesText[2];
+    }
     int colWidth = Math.max(1, (available - 2 * dp(S8)) / 3);
     boolean showIcons = !slim();
     int labelWidth = Math.max(1, colWidth - (showIcons ? dp(14) + dp(S4) : 0));
@@ -750,7 +765,7 @@ public final class MainActivity extends Forms {
     boolean sharedMonth = false, stacked = false;
     for (int i = 0; i < 3; i++) {
       sharedMonth |= Math.ceil(sample.getPaint().measureText(period + " " + labels[i])) + dp(2) > labelWidth;
-      stacked |= Math.ceil(price.getPaint().measureText(prefix + cash(sums[i]))) + dp(2) > colWidth;
+      stacked |= Math.ceil(price.getPaint().measureText(valuesText[i])) + dp(2) > colWidth;
     }
     sharedMonth |= stacked;
     if (sharedMonth) {
@@ -780,7 +795,7 @@ public final class MainActivity extends Forms {
         space(line, S4);
       }
       grow(line, captions[i], H);
-      String amount = prefix + cash(sums[i]);
+      String amount = valuesText[i];
       int color = i == 1 ? MINT : !hidden && i == 2 && sums[i] < 0 ? RED : TEXT;
       LinearLayout part;
       if (stacked) {
@@ -825,11 +840,12 @@ public final class MainActivity extends Forms {
     space(budgetLine, 8);
     add(budgetLine, txt(Lang.shortMonth(month) + Lang.either("预算"," budget"), 13, SUB, true), H, 52);
     space(budgetLine, 10);
-    if (budget > 0 && !hidden && !slim() && money(left).length() <= 9) {
+    boolean partial = !hidden && data.optInt("missingExpense") > 0;
+    if (budget > 0 && !partial && !hidden && !slim() && money(left).length() <= 9) {
       grow(budgetLine, new Art.Meter(this, expense / (float) budget, accent), 5);
       space(budgetLine, 10);
     }
-    TextView remaining = number(budget <= 0 ? Lang.t("设置预算") : data.optInt("missingMonth")>0 ? FxUi.tr("部分支出未折算","Some spending not converted") : hidden ? cash(left)
+    TextView remaining = number(budget <= 0 ? Lang.t("设置预算") : partial ? FxUi.tr("部分支出未折算","Unconverted spending") : hidden ? cash(left)
         : (left < 0 ? Lang.t("超出 ") : Lang.t("剩余 ")) + cash(Math.abs(left)), 14, accent);
     remaining.setGravity(END | CENTER_VERTICAL);
     grow(budgetLine, remaining, 48);
@@ -935,7 +951,7 @@ public final class MainActivity extends Forms {
         group = d;
       } else insetRule(card);
       String category = r.optString("cat"),
-          note = r.optString("note"),
+          note = hidden ? "" : r.optString("note"),
           from = name(r.optString("a")),
           other = r.optString("b");
       String display = library.title(r.optString("kind"), category);
@@ -968,10 +984,9 @@ public final class MainActivity extends Forms {
               13,
               related ? SKY : SUB,
               false));
-      long net = r.optLong("net");
       String amount=FxUi.rowAmount(this,r);
       if(r.optJSONObject("fx")!=null && !r.optString("kind").equals("move") && r.isNull("postedCny")) full(text,one(FxUi.tr("未填记账时汇率","Recorded rate not entered"),11,AMBER,false));
-      grow(l, moneyRow(text, amount, 16, net == 0 ? PURPLE : net > 0 ? MINT : TEXT), H);
+      grow(l, moneyRow(text, amount, 16, FxUi.rowColor(r)), H);
       if (!compact && !selecting) detail.bind(l, r, false);
       else act(l, () -> {
         if (selecting) toggleBatch(rid);
@@ -1528,7 +1543,10 @@ public final class MainActivity extends Forms {
     space(caption, 3);
     full(caption, txt(days == 0 ? Lang.t("本月尚未开始") :
         Lang.en ? Lang.shortMonth(month) + " 1–" + days + " · " + days + " days" : month.getMonthValue() + " 月 1 日至 " + days + " 日 · " + days + " 天", 12, SUB, false));
-    full(h, moneyRow(caption, days == 0 ? "—" : cash(data.optLong("dailyAverage")), 22, TEXT));
+    String average = cash(data.optLong("dailyAverage"));
+    if (!hidden && data.optInt("missingDaily") > 0)
+      average = data.optLong("exp")==0 ? "—" : "≈ " + average;
+    full(h, moneyRow(caption, days == 0 ? "—" : average, 22, TEXT));
     full(content, h);
     if (hidden) {
       nextPane();
@@ -1575,7 +1593,11 @@ public final class MainActivity extends Forms {
     if (cats.length() == 0) {
       LinearLayout l = card();
       pad(l, 15, 20);
-      full(l, txt(inc ? Lang.t("本月暂无收入") : Lang.t("本月暂无支出"), 14, SUB, false));
+      String empty = inc ? Lang.t("本月暂无收入") : Lang.t("本月暂无支出");
+      if (data.optInt(inc ? "missingIncome" : "missingExpense") > 0)
+        empty = inc ? Lang.either("本月暂无可统计的人民币收入","No income with a CNY value this month")
+                    : Lang.either("本月暂无可统计的人民币支出","No spending with a CNY value this month");
+      full(l, txt(empty, 14, SUB, false));
       full(content, l);
     } else {
       LinearLayout panel = card();
@@ -1595,7 +1617,8 @@ public final class MainActivity extends Forms {
       LinearLayout details = col();
       full(details, txt(inc ? Lang.t("总收入") : Lang.t("总支出"), 13, SUB, false));
       space(details, 3);
-      TextView categoryTotal = number(cash(total), 22, TEXT);
+      boolean incomplete = data.optInt(inc ? "missingIncome" : "missingExpense") > 0;
+      TextView categoryTotal = number((incomplete ? "≈ " : "") + cash(total), 22, TEXT);
       categoryTotal.setAutoSizeTextTypeUniformWithConfiguration(8, 22, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
       add(details, categoryTotal, W, 31);
       space(details, 5);
@@ -1610,19 +1633,14 @@ public final class MainActivity extends Forms {
         dot.setBackground(box(colors[i], 5, 0));
         add(r, dot, 9, 9);
         space(r, 9);
-        TextView categoryLabel = one(library.name(inc ? "in" : "out", key), 14, TEXT, true);
-        categoryLabel.setMaxWidth(dp(Math.min(160, paneWidth() / 3)));
-        add(r, categoryLabel, H, H);
-        space(r, 8);
-        add(
-            r,
-            txt(share(values[i], total), 12, SUB, false),
-            H,
-            H);
-        TextView amt = number(cash(values[i]), 15, TEXT);
-        amt.setGravity(END | CENTER_VERTICAL);
-        amt.setAutoSizeTextTypeUniformWithConfiguration(8, 15, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
-        grow(r, amt, 44);
+        // Reserve the whole value first. Long translated/custom labels can wrap above the share.
+        r.setMinimumHeight(dp(HIT));
+        pad(r,0,8);
+        LinearLayout description = col();
+        full(description, txt(library.name(inc ? "in" : "out", key), 14, TEXT, true));
+        space(description, 2);
+        full(description, txt(share(values[i], total), 12, SUB, false));
+        grow(r, moneyRow(description, cash(values[i]), 15, TEXT), H);
         space(r, 5);
         add(r, icon("right", 15, SUB), 15, 15);
         full(panel, act(r, () -> list("", metric, key, false)));

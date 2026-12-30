@@ -596,6 +596,9 @@ abstract class Ui extends Activity {
     Theme53.bars(w,w==getWindow());
   }
 
+  // Custom sheet owners also call this after clearing their dialog reference.
+  void interactionFinished() {}
+
   void closePicker() {
     if (picker != null) {
       picker.dismiss();
@@ -721,6 +724,7 @@ abstract class Ui extends Activity {
         x -> {
           if (sheet == d) sheet = null;
           if (picker == d) picker = null;
+          interactionFinished();
         });
     d.show();
     sizeSheet();

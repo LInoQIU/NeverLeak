@@ -116,6 +116,7 @@ final class Lang {
     if (s == null) return null;
     if (en) { String p=planError(s); if(p!=null)return p; }
     switch(s){
+      case "本机账本已更新，请重新导入并核对。": return either(s,"The local ledger changed. Import again to review the latest changes.");
       case "月份无效": return either("请重新选择月份。","Choose the month again.");
       case "单日筛选与月份不符": return either("所选日期不在这个月，请重新选择。","The selected date is outside this month. Choose it again.");
       case "流水编号异常": return either("找不到所选流水，请重新选择。","The selected transaction could not be identified. Select it again.");

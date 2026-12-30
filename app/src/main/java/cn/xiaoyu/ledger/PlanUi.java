@@ -109,6 +109,7 @@ final class PlanUi {
     a.space(b,S8);TextView v=a.button(text,primary,action);v.setMinHeight(a.dp(HIT));a.full(b,v);
   }
   void message(LinearLayout b,String s){a.hint(b,s);}
+  String planName(JSONObject p){return a.hidden?"••••":p.optString("name");}
   void menu(JSONObject report){menu(report,0);}
   void menu(JSONObject report,int offset){
     LinearLayout b=a.col();
@@ -119,14 +120,14 @@ final class PlanUi {
     if(due.length()>0){a.label(b,tr("待确认或补记","Ready to post"));Set<String> shown=new HashSet<>();for(int i=0;i<due.length()&&shown.size()<8;i++){
       JSONObject o=due.optJSONObject(i);if(o==null)continue;JSONObject p=find(plans,o.optString("id"));if(p==null||!shown.add(p.optString("id")))continue;
       String d=o.optString("day"),label=d.compareTo(today())<0?tr("已逾期","Overdue"):tr("今日到期","Due today");
-      line(b,"clock",AMBER,p.optString("name"),label+" · "+dateLabel(d)+" · "+price(o.optString("currency"),o.optString("amount")),()->detail(p));
+      line(b,"clock",AMBER,planName(p),label+" · "+dateLabel(d)+" · "+price(o.optString("currency"),o.optString("amount")),()->detail(p));
     }if(due.length()>8||report.optBoolean("moreDue"))message(b,tr("下方可按计划逐期处理其他到期记录。","Open a plan below to review its other due entries."));}
     a.label(b,tr("我的计划","My plans"));
     if(plans.length()==0)message(b,tr("还没有计划。新建一个，先预览日期和金额，再保存。","No plans yet. Create one to preview dates and amounts before saving."));
     for(int i=offset;i<Math.min(offset+24,plans.length());i++){JSONObject p=plans.optJSONObject(i);if(p==null)continue;
       boolean inst="installment".equals(p.optString("kind"));String sub=kind(inst)+" · "+shownStatus(p);
       if(p.optInt("nextIndex",-1)>=0)sub+="\n"+dateLabel(p.optString("nextDue"))+" · "+price(p.optString("currency"),p.optString("nextAmount"));
-      line(b,p.optString("icon",inst?"list":"clock"),inst?PURPLE:SKY,p.optString("name"),sub,()->detail(p));
+      line(b,p.optString("icon",inst?"list":"clock"),inst?PURPLE:SKY,planName(p),sub,()->detail(p));
     }
     if(offset>0)btn(b,tr("上一页","Previous page"),false,()->menu(report,offset-24));
     if(offset+24<plans.length())btn(b,tr("下一页","Next page"),false,()->menu(report,offset+24));
@@ -153,6 +154,7 @@ final class PlanUi {
     put(q,"index",p.optInt("nextIndex",-1));if(p.has("rev"))put(q,"expectedRev",p.optString("rev"));return q;}
   void changed(JSONObject event,String msg){a.save(event,msg,this::open);}
   void detail(JSONObject p){
+    if(!a.requireVisibleAmounts())return;
     LinearLayout b=a.col();boolean inst="installment".equals(p.optString("kind"));String state=p.optString("status"),c=p.optString("currency");
     int index=p.optInt("nextIndex",-1);String due=p.optString("nextDue","");
     ReceiptUi.plan(a,b,p);
@@ -168,7 +170,7 @@ final class PlanUi {
       else btn(b,tr("恢复计划","Resume plan"),false,()->a.confirm(tr("恢复这个计划？","Resume this plan?"),tr("从恢复日起继续；暂停期间错过的期次不会自动补记。","Continue from today. Missed occurrences will not be posted automatically."),tr("恢复","Resume"),()->changed(action(p,"resume"),tr("计划已恢复","Plan resumed"))));
       btn(b,tr("终止计划","End plan"),false,()->a.confirm(tr("终止这个计划？","End this plan?"),tr("停止后续期次并保留已经记入的流水。这不会向服务商取消订阅。","Stops future occurrences and keeps posted entries. This does not cancel a subscription with its provider."),tr("终止","End plan"),()->changed(action(p,"cancel"),tr("计划已终止","Plan ended"))));
     }
-    btn(b,tr("返回计划","Back to plans"),false,this::open);a.panel(p.optString("name"),b,null,null);
+    btn(b,tr("返回计划","Back to plans"),false,this::open);a.panel(planName(p),b,null,null);
   }
   void post(JSONObject p,boolean settle){
     if(a.hidden){a.note(tr("请先显示金额，再核对本次入账。","Show amounts first so you can review this entry."));return;}
@@ -327,7 +329,7 @@ final class PlanUi {
     if(a.data==null||!a.data.has("planCount")){a.note(tr("请稍候，账户和计划还在加载。","Accounts and plans are still loading."));return;}
     if(a.data.optInt("planCount")==0){allow.run();return;}
     query(req("planView"),view->{JSONArray plans=arr(view,"plans");List<String> names=new ArrayList<>();
-      for(int i=0;i<plans.length();i++){JSONObject p=plans.optJSONObject(i);if(p!=null&&account.optString("id").equals(p.optString("a"))&&p.optString("status").equals("active")&&!allPaid(p))names.add(p.optString("name"));}
+      for(int i=0;i<plans.length();i++){JSONObject p=plans.optJSONObject(i);if(p!=null&&account.optString("id").equals(p.optString("a"))&&p.optString("status").equals("active")&&!allPaid(p))names.add(planName(p));}
       if(names.isEmpty()){allow.run();return;}
       String values=String.join("、",names.subList(0,Math.min(4,names.size())))+(names.size()>4?"…":"");
       a.confirm(tr("账户仍有关联计划","Account has active plans"),tr("请先暂停以下计划，或更换它们的记账账户，再归档：","Pause these plans or change their account before archiving: ")+values,tr("管理计划","Manage plans"),this::open);

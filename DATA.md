@@ -3,7 +3,7 @@
 **Build 54 不升级账本格式**。新增搜索结果集合差异字段限只读查询，既不入账也不序列化为账本状态。旧版数据、迁移保护、恢复与同步边界详见 [qa/Build54-data.md](qa/Build54-data.md)。
 
 
-本版不引入 v6：账本和计划仍使用既有兼容规则。展示偏好与本地加密模板不随账本同步；CSV 是用户主动选择目的地生成的明文，不可替代恢复备份。见 [Build 53 增量说明](docs/BUILD53-USER-GUIDE.md)。
+本版不引入 v6：账本和计划仍使用既有兼容规则。展示偏好与本地加密模板不随账本同步；Build 59 仅将 CSV 分页写入加密 ZIP。压缩包内文件名固定为 NeverLeak.csv，密码不写入偏好、账本或系统恢复状态。解压后的 CSV 是明文，不能用于恢复账本。详见 [Build 59](docs/BUILD59-CSV-ZIP.md)。见 [Build 53 增量说明](docs/BUILD53-USER-GUIDE.md)。
 
 # Build 52 数据格式补充
 

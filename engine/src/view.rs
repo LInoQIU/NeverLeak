@@ -72,6 +72,7 @@ impl Book {
             (28..=31).rev().find(|n| valid_date(&format!("{month}-{n}"))).unwrap_or(0)
         };
         let mut spent_to_date = 0i64;
+        let (mut missing_expense, mut missing_daily) = (0usize, 0usize);
         let (mut missing_month,mut missing_matched,mut missing_curve,mut missing_history)=(0usize,0usize,0usize,0usize);
         let mut daily = (q["daily"] == true).then(|| [Totals::default(); 31]);
         let offset = q["offset"].as_u64().unwrap_or(0).min(250000) as usize;
@@ -115,8 +116,15 @@ impl Book {
                 start += sign
             }
             if m == month {
-                if r.missing_flow(){missing_month+=1;}
                 let day = r.day[8..].parse::<usize>().unwrap_or(1) - 1;
+                if r.missing_flow() {
+                    missing_month += 1;
+                    // An unpriced transfer fee is spending, not income or principal.
+                    if r.kind != "in" {
+                        missing_expense += 1;
+                        missing_daily += usize::from((day as i64) < elapsed);
+                    }
+                }
                 delta[day] += sign;
                 if let Some(ref mut list) = daily { list[day].record(r, ""); }
                 if sign < 0 {
@@ -275,6 +283,7 @@ impl Book {
         let total=if missing.is_empty(){known}else{None};
         let mut result =
             json!({"planCount":self.plans().count(),"hidden":self.hidden,"fxActive":self.version>=4,"hasFees":self.version>=4 && self.rows().any(|(_,_,r)|r.fee()>0),"total":total,"valuation":{"base":base,"known":known,"missing":missing,"overflow":over},"missingMonth":missing_month,"missingMatched":missing_matched,"missingCurve":missing_curve,"missingHistory":missing_history,"accounts":accounts,
+   "missingExpense":missing_expense,"missingIncome":missing_month-missing_expense,"missingDaily":missing_daily,
    "elapsedDays":elapsed,"dailyAverage":average,"budget":budget,"exp":exp,"inc":inc,"surplus":inc-exp,"categories":breakdown,"history":history,
    "groups":groups,"daily":daily,"curve":curve,"opening":start,"rows":rows,"matches":matches,"net":net,"income":income,"expense":expense,
    "rowCount":self.rows().count(),"related":related,"library":self.library(),"catalog":search::catalog(),"outCats":OUT,"inCats":IN});

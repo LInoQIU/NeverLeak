@@ -98,6 +98,7 @@ final class QrSync {
       dialog.setOnDismissListener(
           d -> {
             if (a.sheet == dialog) a.sheet = null;
+            a.interactionFinished();
             if (active == this) {
               active = null;
               close();

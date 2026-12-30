@@ -267,6 +267,14 @@ public final class Build50Smoke extends Instrumentation {
     Intent i=new Intent(getTargetContext(),MainActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     long launchNanos54=SystemClock.elapsedRealtimeNanos();
     a=(MainActivity)startActivitySync(i);await("load ledger",()->a.loaded&&a.data!=null&&!a.saving);
+    if(suite.equals("csv59Zh")){
+      Build56DockCases.gate(this);
+      ui(()->a.chooseLanguage(null));
+      tap("简体中文");await("Chinese export",()->!Lang.en);
+      Build53CsvCases.run(this);
+    }else
+    if(suite.equals("currency58"))Build58Cases.currency(this);else
+    if(suite.equals("review58"))Build58Cases.run(this);else
     if(suite.equals("scroll57"))new Build57ScrollCases(this).run();else
     if(suite.equals("year57"))Build57YearCases.run(this);else
     if(suite.equals("entryPrefix56"))Build56EntryPrefixCases.run(this);else

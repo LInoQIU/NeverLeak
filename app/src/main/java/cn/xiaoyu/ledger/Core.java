@@ -46,12 +46,29 @@ final class Core {
     return new JSONObject(new String(rpc(j, raw), StandardCharsets.UTF_8));
   }
 
+  // Re-reading the book also invalidates pending previews. All writes hold Vault.FILES.
+  private static volatile long revision;
+  static long revision() { return revision; }
+
+  private static void checkReview(JSONObject request) throws IOException {
+    if (request.has("reviewRevision") && request.optLong("reviewRevision", -1) != revision)
+      throw new IOException("本机账本已更新，请重新导入并核对。");
+  }
+
+  static JSONObject preview(JSONObject request, byte[] raw) throws Exception {
+    synchronized (Vault.FILES) {
+      checkReview(request);
+      return ask(request, raw);
+    }
+  }
+
   static void load(Context c) throws Exception {
     synchronized (Vault.FILES) {
       File main = Vault.file(c), old = Vault.legacy(c);
       boolean create = !Vault.exists(main), migrate = create && Vault.exists(old);
       byte[] plain = create ? (migrate ? Vault.read(old) : EMPTY) : Vault.open(Vault.read(main));
       byte[] canonical = rpc(obj("op", "load", "fresh", create && !migrate), plain);
+      revision++;
       if (create) {
         byte[] encrypted = Vault.seal(canonical);
         if (!Arrays.equals(Vault.open(encrypted), canonical)) throw new IOException("设备加密验证失败");
@@ -80,27 +97,38 @@ final class Core {
   }
 
   static void prepareRecovery() {
-    rpc(obj("op", "load", "fresh", true), EMPTY);
+    synchronized (Vault.FILES) {
+      rpc(obj("op", "load", "fresh", true), EMPTY);
+      revision++;
+    }
   }
 
   static void recover(Context c, JSONObject req, byte[] raw) throws Exception {
     synchronized (Vault.FILES) {
-      byte[] canonical = rpc(req, raw);
-      byte[] encrypted = Vault.seal(canonical);
-      if (!Arrays.equals(canonical, Vault.open(encrypted))) throw new IOException("恢复校验未通过");
-      if (Vault.exists(Vault.file(c))) {
-        File quarantine =
-            new File(c.getFilesDir(), "failed-" + System.currentTimeMillis() + ".tide");
-        Vault.atomic(quarantine, Vault.read(Vault.file(c)));
+      checkReview(req);
+      try {
+        byte[] canonical = rpc(req, raw);
+        byte[] encrypted = Vault.seal(canonical);
+        if (!Arrays.equals(canonical, Vault.open(encrypted))) throw new IOException("恢复校验未通过");
+        if (Vault.exists(Vault.file(c))) {
+          File quarantine =
+              new File(c.getFilesDir(), "failed-" + System.currentTimeMillis() + ".tide");
+          Vault.atomic(quarantine, Vault.read(Vault.file(c)));
+        }
+        Vault.atomic(Vault.file(c), encrypted);
+        rpc(obj("op", "commit"), EMPTY);
+        revision++;
+        Vault.daily(c, encrypted);
+      } catch (Exception failure) {
+        rpc(obj("op", "abort"), EMPTY);
+        throw failure;
       }
-      Vault.atomic(Vault.file(c), encrypted);
-      rpc(obj("op", "commit"), EMPTY);
-      Vault.daily(c, encrypted);
     }
   }
 
   static void save(Context c, JSONObject event, byte[] body) throws Exception {
     synchronized (Vault.FILES) {
+      checkReview(event);
       put(event, "today", Vault.date("yyyy-MM-dd"));
       put(event, "stamp", System.currentTimeMillis());
       try {
@@ -128,6 +156,7 @@ final class Core {
           Vault.snapshot(c, "before", Vault.read(Vault.file(c)));
         Vault.atomic(Vault.file(c), encrypted);
         rpc(obj("op", "commit"), EMPTY);
+        revision++;
         Vault.daily(c, encrypted);
       } catch (Exception e) {
         rpc(obj("op", "abort"), EMPTY);
