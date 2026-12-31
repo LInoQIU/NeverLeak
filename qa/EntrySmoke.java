@@ -1,4 +1,4 @@
-package cn.xiaoyu.ledger;
+package app.neverleak.android;
 
 import android.app.*;
 import android.content.Intent;
@@ -526,7 +526,7 @@ public final class EntrySmoke extends Instrumentation {
     Bundle result = new Bundle();
     try {
       String target = getTargetContext().getPackageName();
-      check(target.equals("cn.xiaoyu.ledger.preview34") || target.equals("cn.xiaoyu.ledger.alpha"));
+      check(target.equals("app.neverleak.android.preview34") || target.equals("app.neverleak.android.alpha"));
       a = (MainActivity)startActivitySync(new Intent(getTargetContext(), MainActivity.class)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
       await("loaded", () -> a.data != null && a.loaded && !a.saving);

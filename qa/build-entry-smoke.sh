@@ -9,15 +9,15 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{gen,app,classes,dex} build
 cat > "$tmp/AndroidManifest.xml" <<'XML'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.xiaoyu.ledger.qa">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.neverleak.android.qa">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <application android:label="NeverLeak Entry QA"/>
-  <instrumentation android:name="cn.xiaoyu.ledger.EntrySmoke" android:targetPackage="cn.xiaoyu.ledger.alpha"/>
+  <instrumentation android:name="app.neverleak.android.EntrySmoke" android:targetPackage="app.neverleak.android.alpha"/>
 </manifest>
 XML
 "$b/aapt2" link -I "$j" --manifest "$tmp/AndroidManifest.xml" -o "$tmp/qa.apk"
 "$b/aapt2" compile --dir app/src/main/res -o "$tmp/res.zip"
-sed 's/<manifest /<manifest package="cn.xiaoyu.ledger" /' app/src/main/AndroidManifest.xml > "$tmp/app.xml"
+sed 's/<manifest /<manifest package="app.neverleak.android" /' app/src/main/AndroidManifest.xml > "$tmp/app.xml"
 "$b/aapt2" link -I "$j" --manifest "$tmp/app.xml" --java "$tmp/gen" -o "$tmp/base.apk" "$tmp/res.zip"
 compile=(java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$j:$b/core-lambda-stubs.jar")
 mapfile -t sources < <(find app/src/main/java "$tmp/gen" -name '*.java')

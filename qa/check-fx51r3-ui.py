@@ -1,7 +1,7 @@
 """Execute real copy and amount-overlay callbacks against isolated host boundaries, without a ledger, SDK session or network."""
 from pathlib import Path
 import subprocess,tempfile
-root=Path(__file__).resolve().parents[1];j=root/'app/src/main/java/cn/xiaoyu/ledger'
+root=Path(__file__).resolve().parents[1];j=root/'app/src/main/java/app/neverleak/android'
 def method(text,sig):
     n=text.index(sig);i=text.index('{',n);level=1;q=i+1
     while level:level+=(text[q]=='{')-(text[q]=='}');q+=1
@@ -11,7 +11,7 @@ assert 'EntryAmountRule.field(Forms.this,amount,amountUnit)' in method(forms[for
 assert 'FxUi.valuationNotes(this,content)' in method(main,'void hero()') and 'FxUi.valuationNotes(this,content)' in method(main,'void wallet()')
 assert 'FxUi.historyNote' not in method(main,'void hero()') and 'FxUi.excludedEntries' in method(main,'void hero()')
 for term in ['现值按本机报价估算','历史入账口径','缺汇率的收支不会混入']:assert not any(term in (j/n).read_text('utf8') for n in ['FxUi.java','FxEntryFields.java','Tools.java'])
-probe=r'''package cn.xiaoyu.ledger;
+probe=r'''package app.neverleak.android;
 import java.util.*;import android.widget.EditText;import android.graphics.drawable.GradientDrawable;
 class LinearLayout{}
 class JSONArray{final List<String> ids;JSONArray(String...v){ids=Arrays.asList(v);}int length(){return ids.size();}String optString(int i){return ids.get(i);}}
@@ -60,4 +60,4 @@ with tempfile.TemporaryDirectory(dir=root/'build',prefix='r3-copy-') as name:
     for n,body in [('CopyRuleProbe.java',probe.replace('METHODS',methods)),('android/widget/EditText.java',widget),('android/graphics/drawable/GradientDrawable.java',grad)]:
         f=out/n;f.parent.mkdir(exist_ok=True,parents=True);f.write_text(body,'utf8');inputs.append(str(f))
     subprocess.run(['javac','-J-Xmx128m','-encoding','UTF-8','-d',str(out),*inputs,str(j/'Lang.java')],check=True)
-    subprocess.run(['java','-Xmx96m','-cp',str(out),'cn.xiaoyu.ledger.CopyRuleProbe'],check=True)
+    subprocess.run(['java','-Xmx96m','-cp',str(out),'app.neverleak.android.CopyRuleProbe'],check=True)

@@ -13,12 +13,12 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP"/{classes,gen,dex,lib} "$ROOT/build"
 cd "$TMP"
 "$B/aapt2" compile --dir "$M/res" -o res.zip
-sed 's/<manifest /<manifest package="cn.xiaoyu.ledger" /' "$M/AndroidManifest.xml" > AndroidManifest.xml
+sed 's/<manifest /<manifest package="app.neverleak.android" /' "$M/AndroidManifest.xml" > AndroidManifest.xml
 variant=NeverLeak
 link_opts=()
 if [[ "${PREVIEW:-}" == 1 ]]; then
     variant=NeverLeak-preview
-    link_opts+=(--rename-manifest-package cn.xiaoyu.ledger.alpha)
+    link_opts+=(--rename-manifest-package app.neverleak.android.alpha)
     sed -i 's/android:label="NeverLeak"/android:label="NeverLeak 体验"/' AndroidManifest.xml
 fi
 "$B/aapt2" link "${link_opts[@]}" -I "$J" --manifest AndroidManifest.xml --java gen -o base.apk res.zip

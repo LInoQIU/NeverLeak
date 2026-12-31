@@ -28,7 +28,7 @@ v3 不自动回退到 v2，即便最后一个卡组织已清空；不删除历�
 | 原生与 APK | D 盘现有 NDK、Rust、Gradle 离线单工作线程重编四 ABI；release 产物、jniLibs 预置文件、最终 APK 内 .so 四组逐字节一致。debug 和 androidTest 两个 APK 编译成功；aapt2、16 KiB zipalign、v2 签名验证通过。 |
 | 实际界面测试边界 | `Build50Smoke suite=networks` 已编译，包含真实表单、双标预览、取消、清除、非卡隐藏、保存后类型边的徽标、窄屏/RTL、TalkBack 描述、加密快照及备份往返断言。**未运行本轮设备用例**：用户正在使用当前模拟器，宿主低内存，独立云环境也未提供 Android 模拟器/硬件虚拟化。没有向用户的模拟器或真机安装 r3；不把历史截图或旧版实测当成本版视觉验证。 |
 
-包名 `cn.xiaoyu.ledger.alpha`，版本 `2.0.0-alpha.4` / `50`，min/target SDK 26/35。r3 与 r2 签名证书 SHA-256 一致：`e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b`。正式版包名独立，未发布或合并到 GitHub。
+包名 `旧预览包`，版本 `2.0.0-alpha.4` / `50`，min/target SDK 26/35。r3 与 r2 签名证书 SHA-256 一致：`e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b`。正式版包名独立，未发布或合并到 GitHub。
 
 **r3 APK**：2,900,446 字节 · SHA-256 `42aae321a631aaee84f249ffe154258bf3089774ce6f65164256e40268129e1e`。
 

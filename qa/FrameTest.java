@@ -1,4 +1,4 @@
-package cn.xiaoyu.ledger;
+package app.neverleak.android;
 
 import com.google.zxing.common.BitMatrix;
 import java.util.*;

@@ -21,7 +21,7 @@ def main():
         names={s.split('/',1)[1] for s in z.namelist()};assert len(names)==439
         for n in names:
             if n.startswith(('engine/','app/src/main/','app/libs/')) or n=='app/build.gradle':
-                if n not in {'app/src/main/java/cn/xiaoyu/ledger/'+s+'.java' for s in allowed}:
+                if n not in {'app/src/main/java/app/neverleak/android/'+s+'.java' for s in allowed}:
                     assert z.read(prev+'/'+n)==(root/n).read_bytes(),n
     names.update(['qa/check-fx51r2-ui.py','qa/Build51-r2.md','qa/package-build51-r2.py'])
     out=root/'dist/Build51-r2';out.mkdir(exist_ok=False)

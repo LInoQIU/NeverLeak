@@ -613,7 +613,7 @@ mod android {
         staged: None,
     });
     #[no_mangle]
-    pub extern "system" fn Java_cn_xiaoyu_ledger_Core_call(
+    pub extern "system" fn Java_app_neverleak_android_Core_call(
         mut env: JNIEnv,
         _: JClass,
         request: JByteArray,

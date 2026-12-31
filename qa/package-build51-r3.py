@@ -21,9 +21,9 @@ def main():
         names={s.split('/',1)[1] for s in z.namelist()};assert len(names)==442
         for n in names:
             if n.startswith(('engine/','app/src/main/','app/libs/')) or n=='app/build.gradle':
-                if n not in {'app/src/main/java/cn/xiaoyu/ledger/'+s+'.java' for s in allowed}:
+                if n not in {'app/src/main/java/app/neverleak/android/'+s+'.java' for s in allowed}:
                     assert z.read(prev+'/'+n)==(root/n).read_bytes(),n
-    names.update(['app/src/main/java/cn/xiaoyu/ledger/EntryAmountRule.java','qa/check-fx51r3-ui.py','qa/Build51-r3.md','qa/package-build51-r3.py'])
+    names.update(['app/src/main/java/app/neverleak/android/EntryAmountRule.java','qa/check-fx51r3-ui.py','qa/Build51-r3.md','qa/package-build51-r3.py'])
     out=root/'dist/Build51-r3';out.mkdir(exist_ok=False)
     apk=out/(name+'.apk');shutil.copyfile(live,apk);notes=out/'RELEASE_NOTES.md';shutil.copyfile(root/notes.name,notes)
     qa=out/'QA-Build51-r3.md';shutil.copyfile(root/'qa/Build51-r3.md',qa)

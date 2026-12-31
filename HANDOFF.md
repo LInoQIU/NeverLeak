@@ -1,3 +1,9 @@
+# Build 60 · 当前基线
+
+当前包名为 `app.neverleak.android`。请参阅 [Build 60 迁移与验证说明](BUILD60-RELEASE.md)。下面是历史记录，其中旧包覆盖安装说明不适用于 Build 60。
+
+---
+
 # NeverLeak · Build 52 工程交接
 
 **最新交接：Build 54（2.0.0-beta.2）**。从 r3 冻结归档独立创建，真实构建、回归、性能和未验证项见 [qa/Build54.md](qa/Build54.md)。继续执行 [实体设备验收](qa/Build54-PHYSICAL.md)，不要自动发布。
@@ -26,7 +32,7 @@
 
 当前快照为中文、人民币、纯本地的 Android 记账应用。用户打开首页应先读到当前总余额，再看到所选月的支出、收入与结余。切换月份不能把总余额误改成月末余额。用户可以从今天或过去某天开始建账，期初余额指开始日首笔流水前的金额。信用卡允许负余额，还款通过转账处理。
 
-基线 1.1.1，versionCode 44，包名 cn.xiaoyu.ledger，最低 API 26，编译和目标 API 35。版本字段在 app/build.gradle、app/src/main/AndroidManifest.xml 中核对，Updates.java 读取已安装包版本。提交前以当前仓库为准。下次小修可用 1.1.3，内部号需高于所有已分发构建，基线之后至少 45。账本结构版本独立维护。
+基线 1.1.1，versionCode 44，包名 旧版应用 ID，最低 API 26，编译和目标 API 35。版本字段在 app/build.gradle、app/src/main/AndroidManifest.xml 中核对，Updates.java 读取已安装包版本。提交前以当前仓库为准。下次小修可用 1.1.3，内部号需高于所有已分发构建，基线之后至少 45。账本结构版本独立维护。
 
 ## 1.1.1（44）接手要点
 
@@ -114,7 +120,7 @@ CashFlow.java 负责已选汇总浮层、明细列表和按日浏览。主线程
 
 ## 修改入口
 
-Java 路径为 app/src/main/java/cn/xiaoyu/ledger/，Rust 路径为 engine/src/。界面由 Java 构建。继承链从 Ui、Session、Forms 到 MainActivity。
+Java 路径为 app/src/main/java/app/neverleak/android/，Rust 路径为 engine/src/。界面由 Java 构建。继承链从 Ui、Session、Forms 到 MainActivity。
 
 | 任务 | 从哪里读 | 一起检查 |
 |---|---|---|

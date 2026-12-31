@@ -7,7 +7,7 @@ ap=argparse.ArgumentParser();ap.add_argument('--approved-visual-test',action='st
 args=ap.parse_args();assert args.approved_visual_test and re.fullmatch('[a-f0-9]{64}',args.candidate_sha)
 root=Path(__file__).resolve().parents[1];sdk=Path(os.environ['ANDROID_HOME']);b=sdk/'build-tools/35.0.0';android=sdk/'platforms/android-35/android.jar'
 app=root/'app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes';candidate=root/'app/build/outputs/apk/debug/app-debug.apk';old=root/'dist/Build51-r3/NeverLeak-2.0.0-alpha.5-Build51-r3.apk'
-package='cn.xiaoyu.ledger.alpha';helper='cn.xiaoyu.ledger.visual51r4test';cert='e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b'
+package='app.neverleak.android.alpha';helper='app.neverleak.android.visual51r4test';cert='e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b'
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def cmd(*v):return subprocess.check_output([str(x) for x in v],stderr=subprocess.STDOUT)
 def adb(*v):return cmd(sdk/'platform-tools/adb.exe','-s','emulator-5554',*v).decode('utf8','replace').strip()
@@ -22,7 +22,7 @@ assert sha(candidate)==args.candidate_sha and sha(old)=='2635e244ca890d0b6f5ac48
 # Build and sign QA helper first; it has no data-mutating action or copy of production code in its DEX.
 with tempfile.TemporaryDirectory(dir=root/'build',prefix='r4-pixel-') as work:
     d=Path(work);(d/'classes').mkdir();(d/'dex').mkdir()
-    (d/'AndroidManifest.xml').write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="'+helper+'"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:label="NeverLeak read-only visual QA"/><instrumentation android:name="cn.xiaoyu.ledger.Build51R4Visual" android:targetPackage="'+package+'"/></manifest>','utf8')
+    (d/'AndroidManifest.xml').write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="'+helper+'"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><application android:label="NeverLeak read-only visual QA"/><instrumentation android:name="app.neverleak.android.Build51R4Visual" android:targetPackage="'+package+'"/></manifest>','utf8')
     cmd(b/'aapt2.exe','link','-I',android,'--manifest',d/'AndroidManifest.xml','-o',d/'qa.apk')
     cmd('javac','-J-Xmx192m','-encoding','UTF-8','-source','8','-target','8','-Xlint:-options','-bootclasspath',str(android)+';'+str(b/'core-lambda-stubs.jar'),'-cp',app,'-d',d/'classes',root/'qa/Build51R4Visual.java')
     cmd(b/'d8.bat','--min-api','26','--lib',android,'--classpath',app,'--output',d/'dex',*(d/'classes').rglob('*.class'))
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(dir=root/'build',prefix='r4-pixel-') as work:
     try:
         assert 'Success' in adb('install','-t',d/'helper.apk').splitlines();installed=True
         assert pkgsha(helper)==sha(d/'helper.apk')
-        output=adb('shell','am','instrument','-w',helper+'/cn.xiaoyu.ledger.Build51R4Visual')
+        output=adb('shell','am','instrument','-w',helper+'/app.neverleak.android.Build51R4Visual')
         result=dict(re.findall(r'(?m)^INSTRUMENTATION_RESULT: ([a-zA-Z_]+)=([^\r\n]+)',output))
         if result.get('result')!='PASS':
             # Debug only: keep deliberately cropped generic UI regions, never a full screen.
@@ -56,6 +56,6 @@ with tempfile.TemporaryDirectory(dir=root/'build',prefix='r4-pixel-') as work:
         if installed:
             idguard();assert pkgsha(helper)==sha(d/'helper.apk');assert 'Success' in adb('uninstall',helper).splitlines()
         idguard();assert pkgsha(package)==args.candidate_sha and before==book_digest()
-        activity=adb('shell','am','start','-W','-n',package+'/cn.xiaoyu.ledger.MainActivity');assert 'Status: ok' in activity
+        activity=adb('shell','am','start','-W','-n',package+'/app.neverleak.android.MainActivity');assert 'Status: ok' in activity
         assert not adb('shell','pm','list','packages',helper)
         print('Preview launched normally; temporary QA helper not installed; ledger ciphertext unchanged.')

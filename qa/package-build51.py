@@ -8,9 +8,9 @@ def main():
  assert h(base.read_bytes())=="7b58c79e522d2fd74a0159e18c5e8c32718c6611bb792482b41e943f87e077a9"
  with zipfile.ZipFile(base) as z:names={"/".join(PurePosixPath(n).parts[1:])for n in z.namelist()}
  assert len(names)==426
- j="app/src/main/java/cn/xiaoyu/ledger/"
+ j="app/src/main/java/app/neverleak/android/"
  names.update(j+f for f in ["FxCurrency.java","FxPolicy.java","FxRates.java","FxUi.java","FxEntryFields.java"])
- names.update(["engine/src/fx.rs","engine/src/tests/fx.rs","app/src/androidTest/java/cn/xiaoyu/ledger/Build51Cases.java","qa/Fx51Test.java","qa/check-fx51-compat.py","qa/package-build51.py","qa/Build51.md","docs/FX-SOURCES.md"])
+ names.update(["engine/src/fx.rs","engine/src/tests/fx.rs","app/src/androidTest/java/app/neverleak/android/Build51Cases.java","qa/Fx51Test.java","qa/check-fx51-compat.py","qa/package-build51.py","qa/Build51.md","docs/FX-SOURCES.md"])
  out=root/'dist'/'Build51';out.mkdir(exist_ok=True,parents=True)
  apk=out/(name+'.apk');shutil.copyfile(root/'app/build/outputs/apk/debug/app-debug.apk',apk);hashapk=h(apk.read_bytes())
  assert hashapk in (root/'qa/Build51.md').read_text('utf8') and hashapk in (root/'RELEASE_NOTES.md').read_text('utf8')

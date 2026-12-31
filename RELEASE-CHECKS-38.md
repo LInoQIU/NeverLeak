@@ -21,7 +21,7 @@
 
 - bash qa/test-panes.sh 通过 130,008 组窗口参数。此数字为几何组合数量。
 - bash qa/test-release.sh 通过 60 项，包括显示版本回调后的比较方向。bash qa/test-qr.sh 通过 10 组、159 帧。
-- bash assemble-local.sh 编译成功，存在旧 API 提示。aapt2 核对 cn.xiaoyu.ledger、1.1.1、38、最低 API 26、目标 API 35。
+- bash assemble-local.sh 编译成功，存在旧 API 提示。aapt2 核对 旧版应用 ID、1.1.1、38、最低 API 26、目标 API 35。
 - apksigner verify 通过 v2、v3。按 API 26、27、28、32、33、35 比对，证书与正式构建 35 一致。zipalign -c -P 16 4 通过，四个 ABI 的 ELF LOAD 对齐至少 16 KiB。
 - 构建 37 的 wide 和 device 日志均以 PASS 结束。此次复核了这些历史日志、截图和 DEX，未对 38 重新运行设备测试或实际覆盖安装。测试方法见 TESTING.md。
 

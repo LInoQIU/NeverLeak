@@ -1,4 +1,4 @@
-package cn.xiaoyu.ledger;
+package app.neverleak.android;
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -32,7 +32,7 @@ public final class Build51R4Visual extends Instrumentation {
   static boolean same(int x,int y){return Math.abs(Color.red(x)-Color.red(y))<=2&&Math.abs(Color.green(x)-Color.green(y))<=2&&Math.abs(Color.blue(x)-Color.blue(y))<=2;}
   static int span(Bitmap b,Rect r,int color){int y=r.centerY(),left=-1,right=-1;for(int x=r.left;x<r.right;x++)if(same(color,b.getPixel(x,y))){if(left<0)left=x;right=x;}return left<0?0:right-left+1;}
   void exercise(Bundle report)throws Exception{
-    Context c=getTargetContext();require("cn.xiaoyu.ledger.alpha".equals(c.getPackageName())&&Build.MODEL.equals("sdk_gphone64_x86_64"));stage="locked device";require(!Vault.prefs(c).getBoolean("lock",false));
+    Context c=getTargetContext();require("app.neverleak.android.alpha".equals(c.getPackageName())&&Build.MODEL.equals("sdk_gphone64_x86_64"));stage="locked device";require(!Vault.prefs(c).getBoolean("lock",false));
     a=(MainActivity)startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitFor("unlocked overview",()->a.loaded&&a.foreground&&!a.locked&&!a.isLocked()&&a.data!=null&&!a.saving&&a.picker==null&&a.sheet==null);
     final int expected=args==null?126:args.getInt("expected",126);require(expected==126&&a.data.optInt("rowCount")==expected);
     final String base=FxRates.base(a),lang=a.languageMode();final boolean hidden=a.hidden;

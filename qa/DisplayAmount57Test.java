@@ -1,4 +1,4 @@
-package cn.xiaoyu.ledger;
+package app.neverleak.android;
 import java.util.*;
 /** Compare with exact former formatter, including unsupported sentinel values. */
 public final class DisplayAmount57Test {

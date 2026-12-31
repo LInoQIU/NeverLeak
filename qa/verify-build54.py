@@ -11,7 +11,7 @@ def run(r3_apk,r3_src,native,bt):
   return subprocess.check_output(c,stderr=subprocess.STDOUT).decode('utf8',errors='replace')
  def cert(f):return re.search(r'certificate SHA-256 digest: ([a-f0-9]+)',cmd('apksigner.bat','verify','--print-certs',f)).group(1)
  b=cmd('aapt.exe','dump','badging',a);old=cmd('aapt.exe','dump','badging',r3_apk)
- assert "name='cn.xiaoyu.ledger.alpha' versionCode='54' versionName='2.0.0-beta.2'" in b and "sdkVersion:'26'" in b and "targetSdkVersion:'35'" in b
+ assert "name='app.neverleak.android.alpha' versionCode='54' versionName='2.0.0-beta.2'" in b and "sdkVersion:'26'" in b and "targetSdkVersion:'35'" in b
  assert set(re.findall(r'^uses-permission:.*',b,re.M))==set(re.findall(r'^uses-permission:.*',old,re.M));sign=cert(r3_apk)
  for f in (a,t):
   assert cert(f)==sign;cmd('zipalign.exe','-c','-P','16','4',f)
@@ -23,11 +23,11 @@ def run(r3_apk,r3_src,native,bt):
   assert {n[len(prefix):] for n in resources}=={f.relative_to(p).as_posix() for f in (p/'app/src/main/res').rglob('*') if f.is_file()}
   guard=['AccountIcons','AccountOrder','Icons','CardNetworks','CardNetworkUi','Ui','Theme53','Theme53Palette','ReceiptUi','LocalProfile','InstitutionPicker','DetailPane','Home53','Home53Rules']
   for g in guard:
-   n='app/src/main/java/cn/xiaoyu/ledger/'+g+'.java';assert old.read(prefix+n)==(p/n).read_bytes(),n
+   n='app/src/main/java/app/neverleak/android/'+g+'.java';assert old.read(prefix+n)==(p/n).read_bytes(),n
   for n in resources:assert old.read(n)==(p/n[len(prefix):]).read_bytes(),n
   # Verify semantic scope: wallet() and the original account form/detail renderer remain byte-equivalent.
   for f,terms in [('MainActivity.java',['void wallet()']),('Forms.java',['void account(', 'void details('])]:
-   n='app/src/main/java/cn/xiaoyu/ledger/'+f;o=old.read(prefix+n).decode('utf8');v=(p/n).read_text('utf8')
+   n='app/src/main/java/app/neverleak/android/'+f;o=old.read(prefix+n).decode('utf8');v=(p/n).read_text('utf8')
    for term in terms:
     def method(txt):
      k=txt.index(term);m=txt.index('{',k);lev=1

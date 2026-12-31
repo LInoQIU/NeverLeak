@@ -6,7 +6,7 @@
 
 ## 最终安装包和签名
 
-- 应用：2.0.0-beta.1，versionCode 53，包名 cn.xiaoyu.ledger.alpha，minSdk 26，targetSdk 35。APK SHA-256：e87e2a67ed5635518cf44293ccb11bd77d3ddd1981cc7ed7485791a66b4f15bf
+- 应用：2.0.0-beta.1，versionCode 53，包名 旧预览包，minSdk 26，targetSdk 35。APK SHA-256：e87e2a67ed5635518cf44293ccb11bd77d3ddd1981cc7ed7485791a66b4f15bf
 - 配套 Android 测试 APK SHA-256：9b3a10b074cd0fbb77ff201ae8959804d4e98b09f6918fa80f74f5d333e7317c
 - 本次实际使用的 Debug 证书与已交付 Build 52 相同；未增加权限。四种架构的本次 Rust release 产物 → jniLibs → APK 字节逐一相同，均与旧版库不同。APK 和测试 APK 的签名与 16 KiB ZIP 对齐检验通过；各库 ELF 的所有 PT_LOAD 段均为 16384 字节对齐。
 

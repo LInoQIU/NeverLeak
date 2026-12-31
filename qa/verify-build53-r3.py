@@ -11,7 +11,7 @@ def verify(baseline,bt):
   return subprocess.check_output(cmd,stderr=subprocess.STDOUT).decode('utf8',errors='replace')
  def sig(path):return re.search(r'certificate SHA-256 digest: ([a-f0-9]+)',cli('apksigner.bat','verify','--print-certs',path)).group(1)
  info=cli('aapt.exe','dump','badging',a);old=cli('aapt.exe','dump','badging',baseline)
- assert "name='cn.xiaoyu.ledger.alpha' versionCode='53' versionName='2.0.0-beta.1'" in info and "sdkVersion:'26'" in info and "targetSdkVersion:'35'" in info
+ assert "name='app.neverleak.android.alpha' versionCode='53' versionName='2.0.0-beta.1'" in info and "sdkVersion:'26'" in info and "targetSdkVersion:'35'" in info
  assert set(re.findall(r'^uses-permission:.*',info,re.M))==set(re.findall(r'^uses-permission:.*',old,re.M))
  signer=sig(baseline)
  for x in (a,t):assert sig(x)==signer;cli('zipalign.exe','-c','-P','16','4',x)

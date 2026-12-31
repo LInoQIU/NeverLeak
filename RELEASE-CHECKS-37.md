@@ -4,7 +4,7 @@
 
 ## 安装
 
-`NeverLeak-1.1.2-Release.apk`　·　`cn.xiaoyu.ledger`　·　最低 Android 8.0　·　目标 API 35
+`NeverLeak-1.1.2-Release.apk`　·　`旧版应用 ID`　·　最低 Android 8.0　·　目标 API 35
 
 SHA-256　`9f73e987cf497a58af5f480df79fdc31afc9de0d009980a44bbc6fbe82907615`
 

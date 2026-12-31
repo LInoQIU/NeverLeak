@@ -1,4 +1,4 @@
-package cn.xiaoyu.ledger;
+package app.neverleak.android;
 
 public final class CalculatorTest {
   static void check(String input, long cents) {

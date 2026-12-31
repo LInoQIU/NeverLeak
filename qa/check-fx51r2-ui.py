@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
 root=Path(__file__).resolve().parents[1]
-src=root/"app/src/main/java/cn/xiaoyu/ledger"
+src=root/"app/src/main/java/app/neverleak/android"
 def method(s,name):
     i=s.index(name);p=s.index("{",i);d=1;q=p+1
     while d:
@@ -25,7 +25,7 @@ assert 'rateRow(a,direct,from[0],to[0]' in method(fx,"static void calc(")
 methods="\n".join(host(method(fx,tag)) for tag in ["static View baseControl(","static void chooseBase(","static void choose(","static LinearLayout rateRow("])
 entries=(src/"FxEntryFields.java").read_text("utf8")
 entries=entries[entries.index('final class FxEntryFields'):]
-h=r'''package cn.xiaoyu.ledger;
+h=r'''package app.neverleak.android;
 import java.util.*;import java.util.function.*;
 class Lang{static boolean en=true;static Locale locale(){return Locale.US;}}
 class TypedValue{static int COMPLEX_UNIT_SP;}
@@ -116,4 +116,4 @@ h=h.replace('ARROW',host(method(forms,'private View accountPickerArrow(')).repla
 with TemporaryDirectory(dir=root/"build",prefix="r2-ui-") as td:
     tmp=Path(td);f=tmp/"Probe.java";f.write_text(h,encoding="utf8")
     subprocess.run(["javac","-J-Xmx128m","-encoding","UTF-8","-d",td,str(f),str(src/"FxCurrency.java")],check=True)
-    subprocess.run(["java","-Xmx96m","-cp",td,"cn.xiaoyu.ledger.Probe"],check=True)
+    subprocess.run(["java","-Xmx96m","-cp",td,"app.neverleak.android.Probe"],check=True)

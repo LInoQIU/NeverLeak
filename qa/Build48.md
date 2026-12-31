@@ -1,6 +1,6 @@
 # NeverLeak 2.0 Alpha 2 · Build 48
 
-版本 `2.0.0-alpha.2`，预览包 `cn.xiaoyu.ledger.alpha`。可覆盖同签名 Build 47 Alpha。正式版账本与 Alpha 各自独立。
+版本 `2.0.0-alpha.2`，预览包 `旧预览包`。可覆盖同签名 Build 47 Alpha。正式版账本与 Alpha 各自独立。
 
 ## 试用路径
 

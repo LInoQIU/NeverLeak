@@ -14,7 +14,7 @@
 - 离线 Rust release：79 通过、0 失败。没有修改 Rust 代码、四个 ABI 的预编译库或 v4 备份协议。
 - 7 组 JVM 回归全通过（Fx51Test、CardNetworksTest、Build50Test、PaneTest、ReleaseTest、FrameTest、CalculatorTest）。新增检查覆盖 22 × 22 对中英文输入提示及 CNY 首位。只有格式示例使用这些数字；计算未引入 Java 浮点。
 - `python qa/check-fx51r2-ui.py`：取**本次生产回调**运行，不另写一套界面逻辑。使用轻量 View/内存偏好作为主机边界，验证首页及账户快捷入口、选择/取消/确认、16dp 箭头、金额与空汇率入参、币种切换草稿、输入框重新挂载。不是安卓截图、实际触摸或 TalkBack 测试。
-- Android 离线单 worker：`:app:assembleDebug :app:assembleDebugAndroidTest` 成功。min 26、target 35，预览包 `cn.xiaoyu.ledger.alpha`，`versionCode 51 / versionName 2.0.0-alpha.5`；zipalign（16 KiB）和 APK v2 签名通过。签名证书 SHA-256：`e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b`，与 Build 51 首版相同。
+- Android 离线单 worker：`:app:assembleDebug :app:assembleDebugAndroidTest` 成功。min 26、target 35，预览包 `旧预览包`，`versionCode 51 / versionName 2.0.0-alpha.5`；zipalign（16 KiB）和 APK v2 签名通过。签名证书 SHA-256：`e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b`，与 Build 51 首版相同。
 - 最终 APK 3,089,032 字节，SHA-256：`0a46fafd3ca9991d00ce45ccbfc10331efab0ec6fe352d835c527c32023d7740`。打包程序核首版 APK、首版完整源码及四个 ABI 与新 APK 的字节；核对除 5 个预期界面类以外的生产代码、引擎、依赖资源不变；逐件校验源码归档。没有重新发送行情请求，未更换数据源、联网开关或缓存策略。
 - 没有安装到用户正在使用的设备；测量时 Windows 剩余物理内存约 1.44 GiB，不额外启动独立模拟器。新 `suite=fx51` **已编译，未在 Android 上运行**。不宣称已目测或实机成功。
 

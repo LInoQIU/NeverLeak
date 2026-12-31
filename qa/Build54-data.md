@@ -1,7 +1,7 @@
 # Build54 旧账与数据可靠性专项（仅合成数据）
 
 ## 样本来源
-- 本地 NeverLeak Git 提交 `603247a12d536d963a60ce6a3bd2e174d30ca5d0`，`app/build.gradle` 明确 cn.xiaoyu.ledger / versionCode 44 / versionName 1.1.1。
+- 本地 NeverLeak Git 提交 `603247a12d536d963a60ce6a3bd2e174d30ca5d0`，`app/build.gradle` 明确 旧版应用 ID / versionCode 44 / versionName 1.1.1。
 - 从 git object 按字节取出该提交的 engine/Cargo.lock、Cargo.toml、全部 Rust 源；单线程 Rust 1.88.0 --locked --offline 编译。只在独立拷贝加测试模块 generator44.rs。原版引擎生成 1140 字节 v2 样本；SHA256 e0931c3c876d5330623fd608bf4fb66b9c42aa6d2eaaaa8fb44adf7a0a8778f0。
 - 样本含两个账户、三笔有效流水（支出、收入、转账）、一次支出改账的修订历史、一条删除墓碑、一笔月预算。原版引擎确认总资产 1358.11，收入 250.45，支出 12.34，预算 500.00 元。Build44 公开源码路径下同名 release APK 已找到，但未以正式 release 签名向 alpha 包覆盖安装。
 - Build44 提交原版 Vault.java 与 BackupJob.java 在 Android 35 类路径、JDK17 上编译，用生产 portableFile 生成 test-only 的 b44-synthetic.island。口令 Only-synthetic-b54-check 只用于公开合成测试，非用户口令，绝不可在真实备份使用。备份使用随机盐/IV；重新生成时包哈希自然不同。

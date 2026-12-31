@@ -11,9 +11,9 @@ def main():
     assert digest(baseline.read_bytes())=="2c5c68866528f75fd4ba02b0d8dc80f9bf08875d70c8e5d51bc7cc31f50e309c"
     with zipfile.ZipFile(baseline) as f: names=set(f.namelist())
     assert len(names)==298
-    java="app/src/main/java/cn/xiaoyu/ledger/"
+    java="app/src/main/java/app/neverleak/android/"
     names.update([java+x for x in ["AccountIcons.java","InstitutionPicker.java","Lang.java"]])
-    names.update(["app/src/androidTest/java/cn/xiaoyu/ledger/Build50Smoke.java","engine/src/category-en.tsv","engine/src/locale.rs","RELEASE_NOTES.md","qa/Build50.md","qa/Build50Test.java","qa/generate-account-icons.py","qa/package-build50.py"])
+    names.update(["app/src/androidTest/java/app/neverleak/android/Build50Smoke.java","engine/src/category-en.tsv","engine/src/locale.rs","RELEASE_NOTES.md","qa/Build50.md","qa/Build50Test.java","qa/generate-account-icons.py","qa/package-build50.py"])
     names.update([java+"CardNetworks.java",java+"CardNetworkUi.java","engine/src/card_networks.rs","engine/src/tests/card_networks.rs","qa/CardNetworksTest.java","qa/check-card-network-compat.py","qa/Build50-r3.md"])
     names.update(x.relative_to(root).as_posix() for x in (root/"app/src/main/res/drawable").glob("inst_*.xml"))
     names.update(x.relative_to(root).as_posix() for x in (root/"UI/images").glob("b50-*.png"))

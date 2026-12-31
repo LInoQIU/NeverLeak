@@ -1,3 +1,9 @@
+# Build 60 · 当前基线
+
+当前包名为 `app.neverleak.android`。请参阅 [Build 60 迁移与验证说明](BUILD60-RELEASE.md)。下面是历史记录，其中旧包覆盖安装说明不适用于 Build 60。
+
+---
+
 # NeverLeak 维护指令
 
 当前为 **2.0.0-beta.2 / Build 54**。先看 [Build 54 变更](docs/BUILD54-CHANGES.md)、[QA](qa/Build54.md) 和 DESIGN.md；账户图标及颜色不改，首页固定，分类只有一种流程。旧版验收为历史，不表示实体设备验证已经完成。

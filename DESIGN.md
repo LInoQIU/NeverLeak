@@ -1,3 +1,9 @@
+# Build 60 · 当前基线
+
+当前包名为 `app.neverleak.android`。请参阅 [Build 60 迁移与验证说明](BUILD60-RELEASE.md)。下面是历史记录，其中旧包覆盖安装说明不适用于 Build 60。
+
+---
+
 # NeverLeak 2.0 · 项目设计与开发规范（DESIGN.md）
 
 **Build57 / 2.0.0 final interaction and typography gates:** [BUILD57-RELEASE-GATES.md](docs/BUILD57-RELEASE-GATES.md).
@@ -46,11 +52,11 @@ NeverLeak 是面向个人日常收支、账户资产、预算、跨币种记账�
     NeverLeak-2.0.0-alpha.6-Build52.apk
     SHA-256: 8deed6aee3e14299d64ff42024f6e8a1bec302caa10a9c3dc3a5e460e3efdae5
 
-正式包身份 cn.xiaoyu.ledger；预览 debug 包 cn.xiaoyu.ledger.alpha。两者数据独立。当前 versionCode=52、versionName=2.0.0-alpha.6，minSdk 26、compileSdk/targetSdk 35。账本结构版本与 APK build 号独立。
+正式包身份 旧版应用 ID；预览 debug 包 旧预览包。两者数据独立。当前 versionCode=52、versionName=2.0.0-alpha.6，minSdk 26、compileSdk/targetSdk 35。账本结构版本与 APK build 号独立。
 
 | 层 | 当前文件与责任 |
 |---|---|
-| Java 原生 UI | app/src/main/java/cn/xiaoyu/ledger/Ui.java：统一色彩、间距、文本、卡片、按钮、输入、弹窗与反馈 |
+| Java 原生 UI | app/src/main/java/app/neverleak/android/Ui.java：统一色彩、间距、文本、卡片、按钮、输入、弹窗与反馈 |
 | 页面与表单 | MainActivity.java：四项 Dock、首页、流水、统计、账户等；Forms.java：记账、账户等表单；PlanUi.java：计划记账；DetailPane.java：详情 |
 | 适配与显示 | PanePlan.java、Hinge.java：安全窗口、折叠及双栏；Icons.java、AccountIcons.java、CardNetworkUi.java、InstitutionPicker.java：图标身份及选择 |
 | 语言与金额 | Lang.java：中英、系统语言；FxCurrency.java、FxEntryFields.java、FxUi.java、FxRates.java：显示、输入与参考汇率 |
@@ -273,4 +279,3 @@ CSV 必须由用户主动导出，说明明文风险、选择本地文件，原�
 已确认的关键更正：统一默认与机构内图标；卡组织徽标独立；下拉箭头不要过大；记账页不增语言切换；金额下小横线；再记/完成约 1:2；原币汇率输入；CNY 首位；v5 惰性升级及快照；保持原生架构和蓝灰风格；统一控件间距和整体 UI；真实截图及小屏/双栏验收。后续工程以这些决定和当前 token/组件为参考，不重复过去已纠正的问题。
 
 **本规范只更新项目文档。此次未改任何应用代码、APK、已归档源码、账本或正式仓库。**
-

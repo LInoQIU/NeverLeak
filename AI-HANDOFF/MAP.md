@@ -1,3 +1,9 @@
+# Build 60 · 当前基线
+
+当前包名为 `app.neverleak.android`。请参阅 [Build 60 迁移与验证说明](../BUILD60-RELEASE.md)。下面是历史记录，其中旧包覆盖安装说明不适用于 Build 60。
+
+---
+
 # 源码导航
 
 | 需求 | 首先查看 |
@@ -12,4 +18,4 @@
 | 备份与更新 | BackupJob.java、Updates.java、ReleaseCheck.java |
 | 构建 | app/build.gradle、engine/Cargo.toml、native.sh、assemble-local.sh |
 
-Java 路径为 app/src/main/java/cn/xiaoyu/ledger/。从 Core.java 核对 JNI 调用及 Rust 返回结构。余额由 Rust 按整数分计算，转账影响两账户，收支汇总排除内部转账。多细分只影响检索和展示，金额只计一次。
+Java 路径为 app/src/main/java/app/neverleak/android/。从 Core.java 核对 JNI 调用及 Rust 返回结构。余额由 Rust 按整数分计算，转账影响两账户，收支汇总排除内部转账。多细分只影响检索和展示，金额只计一次。

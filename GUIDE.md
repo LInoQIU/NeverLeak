@@ -1,3 +1,9 @@
+# Build 60 · 当前基线
+
+当前包名为 `app.neverleak.android`。请参阅 [Build 60 迁移与验证说明](BUILD60-RELEASE.md)。下面是历史记录，其中旧包覆盖安装说明不适用于 Build 60。
+
+---
+
 # Alpha 6 / Build 52 快速上手
 
 账户页新增分期、订阅与计划记账，只在本地生成流水。未使用计划的旧账本不升级，首次保存计划或确认接收 v5 时先备份。
@@ -14,7 +20,7 @@
 
 # NeverLeak 1.1.1（历史稳定版说明）
 
-中文离线记账应用。Android 8.0 及以上，人民币，包名 `cn.xiaoyu.ledger`，显示版本 1.1.1，内部版本号 44。使用 Rust 计算账目、统计、版本和合并，使用 Android 原生 Java 对接界面、生物识别、密钥库、系统文档选择器和定期任务。无需注册，账本和同步均可离线使用。应用仅在检查更新时通过 HTTPS 请求 GitHub 正式版信息。
+中文离线记账应用。Android 8.0 及以上，人民币，包名 `旧版应用 ID`，显示版本 1.1.1，内部版本号 44。使用 Rust 计算账目、统计、版本和合并，使用 Android 原生 Java 对接界面、生物识别、密钥库、系统文档选择器和定期任务。无需注册，账本和同步均可离线使用。应用仅在检查更新时通过 HTTPS 请求 GitHub 正式版信息。
 
 ## 1.1.1（44）变化
 
@@ -179,7 +185,7 @@ bash native.sh
 bash assemble-local.sh
 ```
 
-默认主机为 linux-x86_64，其他 NDK 主机可设置 NDK_HOST。库与源码的版本一致性由构建者负责。主要文件为 engine/src/lib.rs、view.rs、sync.rs、tests.rs 和 app/src/main/java/cn/xiaoyu/ledger 下的 Java 文件。Rust 开源组件与编译依赖说明随包保存在 app/src/main/res/raw/notices.txt 中。
+默认主机为 linux-x86_64，其他 NDK 主机可设置 NDK_HOST。库与源码的版本一致性由构建者负责。主要文件为 engine/src/lib.rs、view.rs、sync.rs、tests.rs 和 app/src/main/java/app/neverleak/android 下的 Java 文件。Rust 开源组件与编译依赖说明随包保存在 app/src/main/res/raw/notices.txt 中。
 
 ## 作者与许可
 

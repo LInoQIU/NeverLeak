@@ -14,7 +14,7 @@ $env:CARGO_TARGET_DIR = Join-Path $PWD '.qa53-native'
 if ($LASTEXITCODE) { throw 'APK build failed' }
 ```
 
-Android 专项由 `cn.xiaoyu.ledger.Build50Smoke` 运行。每一组只在**单独新建、预先核对名称的空白模拟器**和合成数据上执行，不要在个人账本、用户原模拟器或任何手机运行。安装刚构建的 Debug 与 androidTest；分别从全新测试账本执行 `-e disposable53 yes -e suite csv53|stats53|theme53|home53|homeWide53|list53|listWide53`（竖线表示选择一组），`am instrument -w -r` 目标为 `cn.xiaoyu.ledger.alpha.test/cn.xiaoyu.ledger.Build50Smoke`。依据它输出的 `PASS <suite>` **以及** `INSTRUMENTATION_CODE: -1` 判定，不以安装成功代替操作通过。
+Android 专项由 `旧版应用 ID.Build50Smoke` 运行。每一组只在**单独新建、预先核对名称的空白模拟器**和合成数据上执行，不要在个人账本、用户原模拟器或任何手机运行。安装刚构建的 Debug 与 androidTest；分别从全新测试账本执行 `-e disposable53 yes -e suite csv53|stats53|theme53|home53|homeWide53|list53|listWide53`（竖线表示选择一组），`am instrument -w -r` 目标为 `旧预览包.test/旧版应用 ID.Build50Smoke`。依据它输出的 `PASS <suite>` **以及** `INSTRUMENTATION_CODE: -1` 判定，不以安装成功代替操作通过。
 
 回归 `plans52` 需 `-e disposable52 yes`。它先创建合成账本；紧接着在不清除这个模拟器数据的前提下跑 `plans52Compact` 和 `plans52Wide`，分别为 320dp/英文 1.4× 与 640dp/中文 1.0×。更改的分辨率、密度、字号应在该模拟器上恢复。
 

@@ -1,6 +1,6 @@
 # NeverLeak 1.1.1 · Build 43 发布核对
 
-2026-12-22。基线为 Build 42，原 APK 与交接包内 SHA-256 相符。新版包名 cn.xiaoyu.ledger，内部版本号 43。没有向 GitHub 提交或发布。
+2026-12-22。基线为 Build 42，原 APK 与交接包内 SHA-256 相符。新版包名 旧版应用 ID，内部版本号 43。没有向 GitHub 提交或发布。
 
 ## 结果与范围
 

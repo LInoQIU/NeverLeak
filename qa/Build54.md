@@ -2,7 +2,7 @@
 
 ## 版本与候选包
 
-从已验证的 r3 源码 efb6ea56be3b43163b685453db7f08666f351567c7188a007dbacf18fa4ff445 恢复到独立目录。包名 cn.xiaoyu.ledger.alpha，2.0.0-beta.2（54），minSdk 26 / targetSdk 35。
+从已验证的 r3 源码 efb6ea56be3b43163b685453db7f08666f351567c7188a007dbacf18fa4ff445 恢复到独立目录。包名 旧预览包，2.0.0-beta.2（54），minSdk 26 / targetSdk 35。
 
 - 最终 APK：3,068,096 字节，比 r3 少 992 字节。SHA-256：4d7b8bd94cac897f1fdb9b8fb0aa8da4a4d92d3ee1c4209ee415782c50625bbf
 - 最终 Android 测试 APK：cd018d59ccb6cd78adf8300d0854d1b771d175137a815f9aa5c99d9828c2a926

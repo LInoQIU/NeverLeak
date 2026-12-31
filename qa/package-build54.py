@@ -7,8 +7,8 @@ def digest(p):return H(p.read_bytes())
 def run(r3,out):
  assert digest(r3)==ROOT_SHA and not out.exists() and out.parent.is_dir()
  with zipfile.ZipFile(r3) as z: names={n.split('/',1)[1] for n in z.namelist()};assert len(names)==544
- adds=['app/src/main/java/cn/xiaoyu/ledger/EntryUi54.java','docs/BUILD54-CHANGES.md','docs/BUILD54-BUILD.md','engine/src/tests/beta54_search_ui.rs','engine/src/tests/data54.rs','qa/Build54-PHYSICAL.md','qa/Build54-data.md','qa/Build54-data/Portable54.java','qa/Build54-data/VECTORS.sha256','qa/Build54-data/generator44.rs','qa/Build54.md','qa/EntryUi54Test.java','qa/verify-build54.py','qa/package-build54.py','qa/Build54-performance.json','qa/Build54-verification.txt']
- for cls in ['Build54AccessCases','Build54DataCases','Build54PerfCases','Build54UiCases']:adds+=['app/src/androidTest/java/cn/xiaoyu/ledger/'+cls+'.java']
+ adds=['app/src/main/java/app/neverleak/android/EntryUi54.java','docs/BUILD54-CHANGES.md','docs/BUILD54-BUILD.md','engine/src/tests/beta54_search_ui.rs','engine/src/tests/data54.rs','qa/Build54-PHYSICAL.md','qa/Build54-data.md','qa/Build54-data/Portable54.java','qa/Build54-data/VECTORS.sha256','qa/Build54-data/generator44.rs','qa/Build54.md','qa/EntryUi54Test.java','qa/verify-build54.py','qa/package-build54.py','qa/Build54-performance.json','qa/Build54-verification.txt']
+ for cls in ['Build54AccessCases','Build54DataCases','Build54PerfCases','Build54UiCases']:adds+=['app/src/androidTest/java/app/neverleak/android/'+cls+'.java']
  vectors={'app/src/androidTest/assets/build54/b44-synthetic.island':'87a8f7c00c11dda50c53c2ca5c966efa477ec5aa4a79662795bf4786f117f9b9','app/src/androidTest/assets/build54/b44-v2-synthetic.json':'e0931c3c876d5330623fd608bf4fb66b9c42aa6d2eaaaa8fb44adf7a0a8778f0','engine/src/tests/fixtures54/b44-v2-synthetic.json':'e0931c3c876d5330623fd608bf4fb66b9c42aa6d2eaaaa8fb44adf7a0a8778f0'}
  for n,v in vectors.items():assert digest(P/n)==v
  names.update(adds);names.update(vectors)

@@ -29,7 +29,7 @@ def main():
     with zipfile.ZipFile(app) as z:
         abi=sorted(n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so"));assert len(abi)==4
         for n in abi:assert z.read(n)==(ROOT/"app/src/main/jniLibs"/n[4:]).read_bytes()
-    required={"engine/src/plans.rs","engine/src/plans/action.rs","engine/src/plans/projection.rs","engine/src/plan_math.rs","app/src/main/java/cn/xiaoyu/ledger/PlanUi.java","qa/Build52.md","qa/package-build52.py","docs/BUILD52-PLAN-RFC.md"}
+    required={"engine/src/plans.rs","engine/src/plans/action.rs","engine/src/plans/projection.rs","engine/src/plan_math.rs","app/src/main/java/app/neverleak/android/PlanUi.java","qa/Build52.md","qa/package-build52.py","docs/BUILD52-PLAN-RFC.md"}
     assert required<=names,required-names
     tmp=Path(tempfile.mkdtemp(prefix="Build52-stage-",dir=out.parent))
     shutil.copyfile(app,tmp/(NAME+".apk"));shutil.copyfile(notes,tmp/"RELEASE_NOTES.md");shutil.copyfile(qadoc,tmp/"QA-Build52.md")

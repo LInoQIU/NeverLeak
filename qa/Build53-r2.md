@@ -6,7 +6,7 @@
 
 - 最终应用 SHA-256：0863ea1f60b3154bd3200b5e7c05d71a22c2ff3ae59a381af98c9d2c0701c54a
 - 测试 APK SHA-256：bb8315066e04fae00816c984bf906cfadddd257f454def751c7bbe6f60e17a5e
-- cn.xiaoyu.ledger.alpha · 2.0.0-beta.1（53）。与 r1 同一 Debug 签名及应用权限，minSdk 26 / targetSdk 35。本版为测试修订，不是正式发布。
+- 旧预览包 · 2.0.0-beta.1（53）。与 r1 同一 Debug 签名及应用权限，minSdk 26 / targetSdk 35。本版为测试修订，不是正式发布。
 
 ## 本次改动与旧数据
 

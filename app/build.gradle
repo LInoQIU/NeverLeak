@@ -1,14 +1,14 @@
 plugins { id 'com.android.application' }
 android {
-    namespace 'cn.xiaoyu.ledger'
+    namespace 'app.neverleak.android'
     compileSdk 35
     defaultConfig {
-        applicationId 'cn.xiaoyu.ledger'
+        applicationId 'app.neverleak.android'
         minSdk 26
         targetSdk 35
-        versionCode 59
+        versionCode 60
         versionName '2.0.0'
-        testInstrumentationRunner 'cn.xiaoyu.ledger.Build50Smoke'
+        testInstrumentationRunner 'app.neverleak.android.Build50Smoke'
     }
     buildTypes {
         debug { applicationIdSuffix '.alpha' }

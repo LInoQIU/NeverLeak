@@ -25,7 +25,7 @@ def main():
         names={s.split('/',1)[1] for s in z.namelist()};assert len(names)==446
         for n in names:
             if n.startswith(('engine/','app/src/main/','app/libs/')) or n=='app/build.gradle':
-                if n not in native and not n.startswith('app/src/main/jniLibs/') and n not in {'app/src/main/java/cn/xiaoyu/ledger/'+s+'.java' for s in allowed}:
+                if n not in native and not n.startswith('app/src/main/jniLibs/') and n not in {'app/src/main/java/app/neverleak/android/'+s+'.java' for s in allowed}:
                     assert z.read(prev+'/'+n)==(root/n).read_bytes(),n
     names.update(['qa/Build51R4Visual.java','qa/run-b51r4-pixel.py','qa/Build51-r4.md','qa/package-build51-r4.py'])
     names.update('UI/images/b51-r4-'+k+'.png' for k in ['amount','typed','expression','buttons','currency'])

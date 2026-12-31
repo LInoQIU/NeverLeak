@@ -1,6 +1,6 @@
 # NeverLeak 2.0 Alpha 1 · Build 47
 
-从 `v2-redesign` 的 `0b57e52` 开始，保留 Build 44 的账本格式、存折类型和需求草案。Debug 包使用 `cn.xiaoyu.ledger.alpha`，桌面名称为 NeverLeak Alpha，账本、快照、密钥与正式版相互独立。仅用于试用。正式应用 ID 和 JNI 入口保持不变。
+从 `v2-redesign` 的 `0b57e52` 开始，保留 Build 44 的账本格式、存折类型和需求草案。Debug 包使用 `旧预览包`，桌面名称为 NeverLeak Alpha，账本、快照、密钥与正式版相互独立。仅用于试用。正式应用 ID 和 JNI 入口保持不变。
 
 ## 试用路径
 

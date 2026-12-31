@@ -1,4 +1,4 @@
-package cn.xiaoyu.ledger;
+package app.neverleak.android;
 
 /** Pure, deterministic checks for dark/light/system mappings and legibility. Run on the host. */
 public final class Theme53PaletteCases {

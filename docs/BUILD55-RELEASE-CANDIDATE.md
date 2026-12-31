@@ -2,7 +2,7 @@
 
 Stable-version candidate staged from RC55-r2. Formal delivery requires the final QA and historical production signer continuity checks.
 
-- app ID: cn.xiaoyu.ledger
+- app ID: 旧版应用 ID
 - versionCode: 55 / versionName: 2.0.0
 - minSdk 26 / targetSdk 35
 - No new permissions or user data included.

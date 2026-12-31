@@ -1,3 +1,9 @@
+# Build 60 · 当前基线
+
+当前包名为 `app.neverleak.android`。请参阅 [Build 60 迁移与验证说明](BUILD60-RELEASE.md)。下面是历史记录，其中旧包覆盖安装说明不适用于 Build 60。
+
+---
+
 # 当前预览版：Alpha 6 / Build 52
 
 **Build 54 当前验收**：[设备/宿主结果](qa/Build54.md)，[Build 44 兼容专项](qa/Build54-data.md)，[未完成的实体设备步骤](qa/Build54-PHYSICAL.md)。以下旧版条目不是本版运行收据。
@@ -53,7 +59,7 @@ APK SHA-256  63078a47970e02c836905566fa7d40aab12fa38d0e53a997e2cfbfc0cbdb69ed
 
 # NeverLeak 1.1.1 · Build 43 发布核对
 
-2026-12-22。基线为 Build 42，原 APK 与交接包内 SHA-256 相符。新版包名 cn.xiaoyu.ledger，内部版本号 43。没有向 GitHub 提交或发布。
+2026-12-22。基线为 Build 42，原 APK 与交接包内 SHA-256 相符。新版包名 旧版应用 ID，内部版本号 43。没有向 GitHub 提交或发布。
 
 ## 结果与范围
 
@@ -93,7 +99,7 @@ APK SHA-256  489be6b6364ad912f97f496f0a100867f8ebdfb3736ee5065638924a5da1524b
 
 # NeverLeak v1.1.1 · Build 42 充值检索审核
 
-2026-12-22。基于 Build 41 的源码和签名发布包。包名 cn.xiaoyu.ledger，内部版本号 42。测试使用临时账本。工程内的测试与界面图仅使用合成数据。没有上传 GitHub。
+2026-12-22。基于 Build 41 的源码和签名发布包。包名 旧版应用 ID，内部版本号 42。测试使用临时账本。工程内的测试与界面图仅使用合成数据。没有上传 GitHub。
 
 ## 复现与修复
 
@@ -182,7 +188,7 @@ APK SHA-256  86339a025589b67bda53fcd4eb1fa152554e5ce94d607b2fa76b2571e8c0c3c1
 
 # NeverLeak 1.1.1 · Build 40 验证记录
 
-2026-12-21 · 从 Build 39 交付源码继续修改。保留包名 cn.xiaoyu.ledger、显示版本 1.1.1、历史签名链和账本 v2。未上传 GitHub。
+2026-12-21 · 从 Build 39 交付源码继续修改。保留包名 旧版应用 ID、显示版本 1.1.1、历史签名链和账本 v2。未上传 GitHub。
 
 ## 账务复核
 
@@ -232,7 +238,7 @@ APK SHA-256  6055ed08a3e25abcbb74957471810f33b88eac22a7f95cc3160f879ebb716d47
 
 # NeverLeak 1.1.1 · Build 39 验证记录
 
-2026-12-21 · 基于提供的 Build 38 源码压缩包。保留 cn.xiaoyu.ledger、显示版本 1.1.1 和本工作区的历史签名链，内部版本号升为 39。未发布至 GitHub。
+2026-12-21 · 基于提供的 Build 38 源码压缩包。保留 旧版应用 ID、显示版本 1.1.1 和本工作区的历史签名链，内部版本号升为 39。未发布至 GitHub。
 
 ## 变更位置
 
@@ -272,10 +278,10 @@ bash qa/build-entry-smoke.sh
 adb install -r build/NeverLeak-preview.apk
 adb install -r build/EntrySmoke.apk
 # 从没有账户与流水的测试账本开始
-adb shell am instrument -w -e suite wide cn.xiaoyu.ledger.qa/cn.xiaoyu.ledger.EntrySmoke > build/wide.log
+adb shell am instrument -w -e suite wide 旧版应用 ID.qa/旧版应用 ID.EntrySmoke > build/wide.log
 python3 qa/read-entry-shots.py --wide < build/wide.log
 # 以下仅在刚完成 wide 用例且默认尺寸为 720x1560、320 dpi 的模拟器上执行
-adb shell am instrument -w -e suite device cn.xiaoyu.ledger.qa/cn.xiaoyu.ledger.EntrySmoke
+adb shell am instrument -w -e suite device 旧版应用 ID.qa/旧版应用 ID.EntrySmoke
 ```
 
 - 默认套件用于单栏记账、搜索与日期。另用空白体验账本运行，省略 `-e suite wide`。调用端必须检查 `result=PASS`。启动成功不等于断言通过。
@@ -304,14 +310,14 @@ adb shell am instrument -w -e suite device cn.xiaoyu.ledger.qa/cn.xiaoyu.ledger.
 
 ## 界面验证及复现
 
-在无账户、无流水的独立模拟器中运行。用本机测试签名设置 SIGN_STORE 和 SIGN_PASSWORD_FILE。测试程序只允许连接 cn.xiaoyu.ledger.preview34。未将测试类打入用户 APK。
+在无账户、无流水的独立模拟器中运行。用本机测试签名设置 SIGN_STORE 和 SIGN_PASSWORD_FILE。测试程序只允许连接 旧版应用 ID.preview34。未将测试类打入用户 APK。
 
 ```bash
 PREVIEW=1 bash assemble-local.sh
 bash qa/build-entry-smoke.sh
 adb install -r build/NeverLeak-preview.apk
 adb install -r build/EntrySmoke.apk
-adb shell am instrument -w cn.xiaoyu.ledger.qa/cn.xiaoyu.ledger.EntrySmoke | python3 qa/read-entry-shots.py
+adb shell am instrument -w 旧版应用 ID.qa/旧版应用 ID.EntrySmoke | python3 qa/read-entry-shots.py
 ```
 
 - 启动后创建两个虚构账户。验证新建不预选、细分结果不可点、餐饮进入午餐、居家面板关闭不覆盖原选项，切至收入无默认值，转账两端不同，返回支出保留午餐和备注，随后实际保存一笔。
@@ -371,7 +377,7 @@ adb shell am instrument -w cn.xiaoyu.ledger.qa/cn.xiaoyu.ledger.EntrySmoke | pyt
 
 # NeverLeak 1.0.0 · Release 正式版审核
 
-内部版本号 26，包名 cn.xiaoyu.ledger。保留原 1.1.0（25）功能，应用内显示版本与 Android 版本元数据已更新。和早期 1.0.0（23）不同。
+内部版本号 26，包名 旧版应用 ID。保留原 1.1.0（25）功能，应用内显示版本与 Android 版本元数据已更新。和早期 1.0.0（23）不同。
 
 ## 本轮重新执行
 
@@ -394,7 +400,7 @@ adb shell am instrument -w cn.xiaoyu.ledger.qa/cn.xiaoyu.ledger.EntrySmoke | pyt
 
 # NeverLeak 1.1.0 审核与回归记录
 
-2026 年 12 月 20 日 · Android 版本号 25 · 包名 `cn.xiaoyu.ledger`
+2026 年 12 月 20 日 · Android 版本号 25 · 包名 `旧版应用 ID`
 
 ## 结论
 

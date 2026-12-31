@@ -41,6 +41,6 @@
 ## 工程与剩余风险
 
 - Rust 离线 Release：**80 通过、0 失败**。其中新增用例验证原生中英双币方向、保留用户原文与排序/图标标签，并比对渲染前后序列化账本字节。只更改原生显示方法，未改 schema、修订、算账、合并判定或加密。4 个 ABI 均用 D 盘 NDK r27 重编，与 APK 中的库逐一比对。
-- 7 组 JVM 回归、r2/r3 主机回调检查、离线单 worker 编译应用及 Android 测试包通过。最终包 `cn.xiaoyu.ledger.alpha`，minSdk 26 / targetSdk 35，版本码 51。v2 验签及 16 KiB 对齐通过，证书 SHA-256：`e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b`。
+- 7 组 JVM 回归、r2/r3 主机回调检查、离线单 worker 编译应用及 Android 测试包通过。最终包 `旧预览包`，minSdk 26 / targetSdk 35，版本码 51。v2 验签及 16 KiB 对齐通过，证书 SHA-256：`e422668eac48a8b9fef77d48ab6efe7bd5f0a69076a6eb3fbbd2a2e667a7722b`。
 - 本轮在当前中文设置下得到 Android 系统画面，未擅自切换语言、字体或开启 TalkBack。英文动态拼接检查在宿主和原生测试内验证。物理机、其他屏幕密度/大字体、双机同步及中国大陆各网络仍需正式发布前的独立测试。
 - 可复核源码：`EntryAmountRule.java`、`qa/Build51R4Visual.java` 与 `qa/run-b51r4-pixel.py`。设备脚本需显式授权标志、候选 SHA、正确 AVD 与证书；不提交交易、不确认货币切换，不绕过应用锁。

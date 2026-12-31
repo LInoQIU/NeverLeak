@@ -1,6 +1,6 @@
 # NeverLeak 2.0 Alpha 3 · Build 49
 
-`2.0.0-alpha.3` · `cn.xiaoyu.ledger.alpha` · 可覆盖同签名的 Build 48 预览版，正式版独立。
+`2.0.0-alpha.3` · `旧预览包` · 可覆盖同签名的 Build 48 预览版，正式版独立。
 
 ## 试用路径
 
